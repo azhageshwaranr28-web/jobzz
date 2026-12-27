@@ -537,7 +537,7 @@ export default function JobzzApp() {
         <div className="sidebar-workspace"><span>WORKSPACE</span><strong>My job search</strong><ChevronDown size={14} /></div>
         <nav className="sidebar-nav">{navItems.map((item) => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => navigate(item.id)}>{item.icon}<span>{item.label}</span>{item.id === "applications" && applications.length > 0 && <b>{applications.length}</b>}{page === item.id && <i />}</button>)}</nav>
         <div className="sidebar-spacer" />
-        <div className="sidebar-privacy"><ShieldCheck size={18} /><div><strong>Private by design</strong><span>RLS-protected workspace</span></div></div>
+        <div className="sidebar-privacy"><ShieldCheck size={18} /><div><strong>Private by design</strong><span>{isSupabaseConfigured ? "RLS-protected workspace" : "Local demo · cloud setup required"}</span></div></div>
         <div className="sidebar-user"><div className="avatar">{displayName.slice(0, 2).toUpperCase()}</div><div><strong>{displayName}</strong><span>{user ? user.email : "Demo workspace"}</span></div><button onClick={user ? () => void handleSignOut() : openAuth} aria-label={user ? "Sign out" : "Sign in"}>{user ? <LogOut size={16} /> : <Settings2 size={16} />}</button></div>
       </aside>
       {mobileNav && <button className="nav-overlay" onClick={() => setMobileNav(false)} aria-label="Close navigation" />}

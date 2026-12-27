@@ -48,3 +48,9 @@ The requested private Drive folder is named `jobzz`. The app provides dated JSON
 ## Deployment
 
 The source is intended for GitHub and Vercel. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as Vercel environment variables, then deploy the Next.js project from the repository root. The job API is dynamic and fetches public feeds at runtime; a feed outage never silently turns research leads into verified jobs.
+
+## Current deployment
+
+Public preview: `https://jobzz-ten.vercel.app/`
+
+The Vercel project is `jobzz` in the `azhagu` team. Its browser Supabase variables are intentionally not stored in GitHub or pasted into chat. Add the two variable names above in the Vercel dashboard using the values from the Supabase project settings, then redeploy to enable cloud authentication and per-user sync. Until then, the deployed app correctly identifies itself as local/demo mode.
