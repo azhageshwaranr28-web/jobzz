@@ -53,7 +53,7 @@ export function AuthModal({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (emailMethod === "magic") void onMagicLink(email);
+    if (mode === "signin" && emailMethod === "magic") void onMagicLink(email);
     else void onSubmit({ mode, email, password, fullName });
   };
 

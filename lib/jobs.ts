@@ -77,7 +77,14 @@ export type PortalSearch = { name: string; url: string };
 export function getPortalSearchLinks(query: string, location: string): PortalSearch[] {
   const keyword = query.trim() || "software engineer";
   const selected = location.trim();
-  const where = ["All locations", LOCATION_WORLD, "Worldwide", ""].includes(selected) ? "" : selected === LOCATION_INDIA ? "India" : selected === LOCATION_REMOTE ? "Remote" : selected;
+  const normalizedLocation = selected.toLowerCase();
+  const where = ["all locations", LOCATION_WORLD.toLowerCase(), "worldwide", ""].includes(normalizedLocation)
+    ? ""
+    : normalizedLocation === LOCATION_INDIA.toLowerCase()
+      ? "India"
+      : normalizedLocation === LOCATION_REMOTE.toLowerCase()
+        ? "Remote"
+        : selected;
   const indeed = new URL("https://in.indeed.com/jobs");
   indeed.searchParams.set("q", keyword);
   if (where) indeed.searchParams.set("l", where);

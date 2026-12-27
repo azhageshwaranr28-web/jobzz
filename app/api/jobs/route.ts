@@ -32,6 +32,16 @@ function colorFor(company: string) {
   return colors[company.length % colors.length];
 }
 
+function feedDate(value: unknown) {
+  const text = String(value || "").trim();
+  const numeric = Number(text);
+  if (text && Number.isFinite(numeric)) {
+    const date = new Date(numeric * (numeric < 1_000_000_000_000 ? 1000 : 1));
+    if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
+  }
+  return text.slice(0, 10) || "Recently added";
+}
+
 async function fetchJson(url: string) {
   const response = await fetch(url, {
     headers: { accept: "application/json", "user-agent": "Jobzz/1.0 (job discovery dashboard)" },
@@ -62,7 +72,7 @@ async function remotiveJobs(): Promise<Job[]> {
       category: String(item.category || "Engineering"),
       salary: String(item.salary || "Not listed"),
       salaryListed: Boolean(item.salary),
-      posted: String(item.publication_date || "Recently added").slice(0, 10),
+      posted: feedDate(item.publication_date),
       source: "Remotive",
       sourceUrl: url,
       applyUrl,
@@ -98,7 +108,7 @@ async function arbeitnowJobs(): Promise<Job[]> {
       category: Array.isArray(item.tags) && item.tags.length ? String(item.tags[0]) : "Engineering",
       salary: "Not listed",
       salaryListed: false,
-      posted: String(item.created_at || "Recently added").slice(0, 10),
+      posted: feedDate(item.created_at),
       source: "Arbeitnow",
       sourceUrl: url,
       applyUrl,
