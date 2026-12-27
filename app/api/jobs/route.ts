@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { Job } from "@/lib/data";
+import { isIndiaLocation } from "@/lib/locations";
 
 export const dynamic = "force-dynamic";
 const FEED_REVALIDATE = 21600;
@@ -46,6 +47,7 @@ async function remotiveJobs(): Promise<Job[]> {
   const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
   return jobs.slice(0, 16).map((item: Record<string, unknown>) => {
     const url = String(item.url || "https://remotive.com/remote-jobs");
+    const applyUrl = String(item.apply_url || item.application_url || item.applyUrl || url);
     const company = String(item.company_name || "Company");
     const location = String(item.candidate_required_location || "Worldwide · Remote");
     const description = plainText(item.description, 850);
@@ -54,7 +56,7 @@ async function remotiveJobs(): Promise<Job[]> {
       title: String(item.title || "Remote role"),
       company,
       location,
-      region: /india/i.test(location) ? "India" : "World",
+      region: isIndiaLocation(location) ? "India" : "World",
       workplace: "Remote",
       type: jobType(item.job_type),
       category: String(item.category || "Engineering"),
@@ -63,7 +65,7 @@ async function remotiveJobs(): Promise<Job[]> {
       posted: String(item.publication_date || "Recently added").slice(0, 10),
       source: "Remotive",
       sourceUrl: url,
-      applyUrl: url,
+      applyUrl,
       description: description || "View the original listing for the complete job description.",
       requirements: description ? [description] : [],
       skills: Array.isArray(item.tags) ? (item.tags as unknown[]).slice(0, 7).map(String) : [],
@@ -82,6 +84,7 @@ async function arbeitnowJobs(): Promise<Job[]> {
     const company = String(item.company_name || "Company");
     const location = String(item.location || (item.remote ? "Remote" : "Location not listed"));
     const url = String(item.job_url || item.url || `https://www.arbeitnow.com/job-board/${String(item.slug || "")}`);
+    const applyUrl = String(item.apply_url || item.application_url || item.applyUrl || url);
     const description = plainText(item.description, 850);
     const types = Array.isArray(item.job_types) ? item.job_types.map(String) : [];
     return {
@@ -89,7 +92,7 @@ async function arbeitnowJobs(): Promise<Job[]> {
       title: String(item.title || "Job opportunity"),
       company,
       location,
-      region: /india/i.test(location) ? "India" : "World",
+      region: isIndiaLocation(location) ? "India" : "World",
       workplace: item.remote ? "Remote" : /hybrid/i.test(String(item.location || "")) ? "Hybrid" : "On-site",
       type: jobType(types.join(" ")),
       category: Array.isArray(item.tags) && item.tags.length ? String(item.tags[0]) : "Engineering",
@@ -98,7 +101,7 @@ async function arbeitnowJobs(): Promise<Job[]> {
       posted: String(item.created_at || "Recently added").slice(0, 10),
       source: "Arbeitnow",
       sourceUrl: url,
-      applyUrl: url,
+      applyUrl,
       description: description || "View the original listing for the complete job description.",
       requirements: description ? [description] : [],
       skills: Array.isArray(item.tags) ? (item.tags as unknown[]).slice(0, 7).map(String) : [],

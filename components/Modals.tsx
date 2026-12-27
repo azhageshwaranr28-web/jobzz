@@ -20,49 +20,62 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import type { ApplicationRecord, ApplicationStatus, Job, Profile } from "@/lib/data";
+import type { ApplicationRecord, ApplicationStatus, Job } from "@/lib/data";
 import { calculateMatch, formatDate, safeExternalUrl } from "@/lib/jobs";
 import { CompanyLogo, Modal, VerificationBadge } from "./JobzzUI";
 
 export type AuthCredentials = { mode: "signin" | "signup"; email: string; password: string; fullName: string };
+export type OAuthProvider = "google" | "github";
 
 export function AuthModal({
   onClose,
   onSubmit,
+  onOAuth,
+  onMagicLink,
   busy,
   error,
   message,
 }: {
   onClose: () => void;
   onSubmit: (credentials: AuthCredentials) => Promise<void>;
+  onOAuth: (provider: OAuthProvider) => Promise<void>;
+  onMagicLink: (email: string) => Promise<void>;
   busy: boolean;
   error: string;
   message: string;
 }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [emailMethod, setEmailMethod] = useState<"password" | "magic">("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void onSubmit({ mode, email, password, fullName });
+    if (emailMethod === "magic") void onMagicLink(email);
+    else void onSubmit({ mode, email, password, fullName });
   };
 
   return (
     <Modal onClose={onClose} title={mode === "signin" ? "Welcome back" : "Create your private workspace"} eyebrow="Jobzz account">
-      <div className="auth-intro"><span className="auth-lock"><LockKeyhole size={21} /></span><p>Your resume, saved jobs, and application history stay private to your account.</p></div>
+      <div className="auth-intro"><span className="auth-lock"><LockKeyhole size={21} /></span><p>Your resume, saved jobs, connections, and application history stay private to your account.</p></div>
+      <div className="oauth-buttons">
+        <button type="button" className="button button-secondary" disabled={busy} onClick={() => void onOAuth("google")}><span className="provider-mark google-mark">G</span>Continue with Google</button>
+        <button type="button" className="button button-secondary" disabled={busy} onClick={() => void onOAuth("github")}><span className="provider-mark">GH</span>Continue with GitHub</button>
+      </div>
+      <div className="auth-divider"><span>or use your email</span></div>
       <div className="auth-tabs"><button className={mode === "signin" ? "active" : ""} onClick={() => setMode("signin")}>Sign in</button><button className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")}>Create account</button></div>
       <form className="stack-form" onSubmit={submit}>
+        {mode === "signin" && <div className="auth-email-tabs"><button type="button" className={emailMethod === "password" ? "active" : ""} onClick={() => setEmailMethod("password")}>Password</button><button type="button" className={emailMethod === "magic" ? "active" : ""} onClick={() => setEmailMethod("magic")}>Magic link</button></div>}
         {mode === "signup" && <label>Full name<input value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your name" autoComplete="name" /></label>}
         <label>Email address<div className="input-with-icon"><Mail size={16} /><input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" /></div></label>
-        <label>Password<input type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" autoComplete={mode === "signin" ? "current-password" : "new-password"} /></label>
+        {emailMethod === "password" || mode === "signup" ? <label>Password<input type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" autoComplete={mode === "signin" ? "current-password" : "new-password"} /></label> : <div className="form-message"><Mail size={15} />We’ll send a secure sign-in link to this email address.</div>}
         {error && <div className="form-message error">{error}</div>}
         {message && <div className="form-message success"><CheckCircle2 size={16} />{message}</div>}
-        <button className="button button-primary button-full" disabled={busy}>{busy ? "Please wait…" : mode === "signin" ? "Sign in securely" : "Create account"}<ArrowUpRight size={16} /></button>
+        <button className="button button-primary button-full" disabled={busy}>{busy ? "Please wait…" : emailMethod === "magic" && mode === "signin" ? "Email me a sign-in link" : mode === "signin" ? "Sign in securely" : "Create account"}<ArrowUpRight size={16} /></button>
       </form>
-      <div className="auth-footer"><span>New to Jobzz? Your demo workspace is always available.</span><button className="text-button" onClick={onClose}>Explore demo <ArrowUpRight size={14} /></button></div>
-      <p className="fine-print">Email confirmation may be required for a new account. We never ask for your password by email or chat.</p>
+      <div className="auth-footer"><span>Your demo workspace is always available.</span><button className="text-button" onClick={onClose}>Explore demo <ArrowUpRight size={14} /></button></div>
+      <p className="fine-print">Google and GitHub require OAuth keys in Supabase Auth → Sign In / Providers. Email magic links use your email address; Gmail inbox matching is a separate, optional integration. We never ask for your password by email or chat.</p>
     </Modal>
   );
 }
@@ -82,6 +95,7 @@ export function JobDetailModal({
   onTrack: (job: Job) => void;
   onClose: () => void;
 }) {
+  const applyUrl = safeExternalUrl(job.applyUrl || job.sourceUrl);
   return (
     <Modal onClose={onClose} title="Job details" eyebrow={job.source} wide>
       <div className="job-detail-hero">
@@ -89,7 +103,7 @@ export function JobDetailModal({
         <div className="job-detail-title"><div className="job-company-line"><span>{job.company}</span><VerificationBadge job={job} /></div><h3>{job.title}</h3><div className="job-meta"><MapPin size={15} />{job.location}<span className="meta-dot">·</span>{job.workplace}<span className="meta-dot">·</span>{job.type}</div></div>
         <div className="detail-match"><strong>{match.score}%</strong><span>skill match</span></div>
       </div>
-      <div className="detail-action-row"><div className="detail-tags">{job.skills.map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}</div><div className="detail-actions"><button className={`button button-secondary ${saved ? "is-saved" : ""}`} onClick={() => onSave(job)}><Save size={15} />{saved ? "Saved" : "Save job"}</button><button className="button button-secondary" onClick={() => onTrack(job)}><BriefcaseBusiness size={15} />Track</button>{job.verification === "verified" ? <a className="button button-primary" href={safeExternalUrl(job.applyUrl)} target="_blank" rel="noreferrer">Apply on source <ArrowUpRight size={15} /></a> : <span className="review-pill">Two checks required</span>}</div></div>
+      <div className="detail-action-row"><div className="detail-tags">{job.skills.map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}</div><div className="detail-actions"><button className={`button button-secondary ${saved ? "is-saved" : ""}`} onClick={() => onSave(job)}><Save size={15} />{saved ? "Saved" : "Save job"}</button><button className="button button-secondary" onClick={() => onTrack(job)}><BriefcaseBusiness size={15} />Track</button>{applyUrl !== "#" ? <a className="button button-primary" href={applyUrl} target="_blank" rel="noopener noreferrer">{job.verification === "verified" ? "Apply on source" : "View & apply on source"}<ArrowUpRight size={15} /></a> : <span className="review-pill">Source link unavailable</span>}{job.verification !== "verified" && <span className="review-pill">Review before applying</span>}</div></div>
       <div className="detail-content-grid">
         <div className="detail-main-content">
           <section><h4>About the role</h4><p>{job.description}</p></section>
@@ -180,23 +194,35 @@ export function SaveSearchModal({
 }: {
   initialRole: string;
   initialLocation: string;
-  onSave: (role: string, location: string, frequency: string) => Promise<void>;
+  onSave: (role: string, location: string, frequency: string, source: "public" | "private") => Promise<void>;
   onClose: () => void;
 }) {
   const [role, setRole] = useState(initialRole === "All roles" ? "" : initialRole);
   const [location, setLocation] = useState(initialLocation === "All locations" ? "" : initialLocation);
-  const [frequency, setFrequency] = useState("Daily");
+  const [frequency, setFrequency] = useState("Only when I visit");
+  const [source, setSource] = useState<"public" | "private">("public");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const submit = async (event: FormEvent) => {
-    event.preventDefault(); setBusy(true);
-    try { await onSave(role, location, frequency); onClose(); } finally { setBusy(false); }
+    event.preventDefault(); setBusy(true); setError("");
+    try { await onSave(role, location || "All locations", frequency, source); onClose(); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : "Could not save this search."); }
+    finally { setBusy(false); }
   };
-  return <Modal onClose={onClose} title="Save this job search" eyebrow="Your private preferences"><form className="stack-form" onSubmit={submit}><label>Role or keyword<input value={role} onChange={(event) => setRole(event.target.value)} placeholder="e.g. Full Stack Engineer" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="e.g. Bengaluru or Remote" /></label><label>Reminder frequency<div className="select-wrap"><select value={frequency} onChange={(event) => setFrequency(event.target.value)}><option>Daily</option><option>Weekly</option><option>Only when I visit</option></select></div></label><div className="form-message success"><ShieldCheck size={16} />Saved to this workspace. Email delivery requires a notification service.</div><div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save search"}<Save size={15} /></button></div></form></Modal>;
+  return <Modal onClose={onClose} title="Save this job search" eyebrow="Your private preferences"><form className="stack-form" onSubmit={submit}><label>Role or keyword<input value={role} onChange={(event) => setRole(event.target.value)} placeholder="e.g. Full Stack Engineer" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Any Indian city, state, country, or Remote" /></label><label>Monitor<div className="select-wrap"><select value={source} onChange={(event) => setSource(event.target.value as "public" | "private")}><option value="public">Public feeds · manual refresh</option><option value="private">Authorized portal · setup required</option></select></div></label><label>Reminder preference<div className="select-wrap"><select value={frequency} onChange={(event) => setFrequency(event.target.value)}><option>Only when I visit</option><option>Daily</option><option>Weekly</option></select></div></label><div className="form-message success"><ShieldCheck size={16} />Saved to your workspace. This demo checks public feeds on demand; email delivery needs a scheduled notification service.</div>{error && <div className="form-message error">{error}</div>}<div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save search"}<Save size={15} /></button></div></form></Modal>;
 }
 
-export function IntegrationModal({ kind, onClose, onExport }: { kind: "gmail" | "drive"; onClose: () => void; onExport: () => void }) {
+export function IntegrationModal({ kind, onClose, onExport }: { kind: "gmail" | "drive" | "sheets"; onClose: () => void; onExport: () => void }) {
   const gmail = kind === "gmail";
-  return <Modal onClose={onClose} title={gmail ? "Gmail job matching" : "Google Drive backup"} eyebrow="Workspace integrations"><div className="integration-hero">{gmail ? <Mail size={25} /> : <Download size={25} />}<div><h3>{gmail ? "Find application updates in your inbox" : "Keep a dated record of every application"}</h3><p>{gmail ? "A production integration can read only job-related messages after you explicitly connect Gmail." : "Export a dated CSV or JSON snapshot and store it in your private jobzz Drive folder."}</p></div></div><div className="integration-steps"><div><span>1</span><p><strong>Connect explicitly</strong><br />{gmail ? "Use a read-only OAuth consent screen in the deployed app. Do not paste inbox credentials into Jobzz." : "Use Google Drive OAuth in the deployed app, or upload an export manually."}</p></div><div><span>2</span><p><strong>Keep data private</strong><br />Only job-related metadata should be synced. Resumes and message bodies should never be public.</p></div><div><span>3</span><p><strong>Review before syncing</strong><br />Verify sender domains and original job links. An email alone is not proof of a genuine vacancy.</p></div></div><div className="form-message"><LockKeyhole size={16} />This browser does not have end-user Gmail or Drive OAuth configured yet.</div><div className="modal-actions">{!gmail && <button className="button button-primary" onClick={onExport}><Download size={15} />Download dated backup</button>}<button className="button button-secondary" onClick={onClose}>Close</button></div></Modal>;
+  const drive = kind === "drive";
+  const title = gmail ? "Gmail job matching" : drive ? "Google Drive backup" : "Google Sheets reader";
+  const scope = gmail ? "gmail.readonly" : drive ? "drive.file or drive.readonly" : "spreadsheets.readonly";
+  const description = gmail
+    ? "Read only job-related messages after you explicitly authorize a server-side Google OAuth flow."
+    : drive
+      ? "Upload a dated backup to a private Drive location, or manually download a JSON/CSV export."
+      : "Read a spreadsheet only after you explicitly share it with a read-only integration.";
+  return <Modal onClose={onClose} title={title} eyebrow="Workspace integrations"><div className="integration-hero">{gmail ? <Mail size={25} /> : <Download size={25} />}<div><h3>{description}</h3><p>Required scope: <code>{scope}</code>. Tokens must stay on the server and be linked to your Supabase user.</p></div></div><div className="integration-steps"><div><span>1</span><p><strong>Create Google OAuth credentials</strong><br />Use Google Cloud Console. For Gmail/Drive/Sheets API access, register your app’s server-side OAuth redirect URI; do not reuse the Supabase Auth callback unless you are configuring Google sign-in. Never put client secrets in browser code.</p></div><div><span>2</span><p><strong>Build the server-side consent route</strong><br />Request only the scope above. Store tokens encrypted, associate them with auth.users.id, and provide a disconnect action.</p></div><div><span>3</span><p><strong>Review before syncing</strong><br />Verify sender domains and original job links. An email or spreadsheet row alone is not proof of a genuine vacancy.</p></div></div><div className="form-message"><LockKeyhole size={16} />End-user Google OAuth is not configured in this demo. The manual export and demo workspace records remain available.</div><div className="modal-actions">{drive && <button className="button button-primary" onClick={onExport}><Download size={15} />Download dated backup</button>}<button className="button button-secondary" onClick={onClose}>Close</button></div></Modal>;
 }
 
 export function SafetyModal({ onClose }: { onClose: () => void }) {

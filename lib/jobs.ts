@@ -1,4 +1,5 @@
 import type { ApplicationRecord, Job, Profile } from "./data";
+import { isIndiaLocation } from "./locations";
 
 export type JobFilters = {
   query: string;
@@ -21,6 +22,78 @@ export const emptyFilters: JobFilters = {
   verification: "Any source status",
   region: "Everywhere",
 };
+
+export const LOCATION_INDIA = "India (all cities)";
+export const LOCATION_WORLD = "Worldwide (all regions)";
+export const LOCATION_REMOTE = "Remote";
+
+// The location field is intentionally free text as well as a shortlist of
+// suggestions. Typing a city is what makes smaller cities searchable without
+// maintaining an incomplete list of every Indian city.
+export const locationSuggestions = [
+  LOCATION_INDIA,
+  LOCATION_WORLD,
+  LOCATION_REMOTE,
+  "New Delhi",
+  "Bengaluru",
+  "Hyderabad",
+  "Chennai",
+  "Mumbai",
+  "Pune",
+  "Noida",
+  "Gurugram",
+  "Kolkata",
+  "Ahmedabad",
+  "Jaipur",
+  "Coimbatore",
+  "Kochi",
+  "Lucknow",
+  "Indore",
+  "Chandigarh",
+  "Visakhapatnam",
+  "Surat",
+  "Nashik",
+  "Madurai",
+  "Thiruvananthapuram",
+  "Bhubaneswar",
+  "Patna",
+  "Dehradun",
+  "Guwahati",
+  "Worldwide",
+];
+
+export function locationMatches(job: Job, selectedLocation: string) {
+  const selected = selectedLocation.trim().toLowerCase();
+  if (!selected || ["all locations", "everywhere", "worldwide", LOCATION_WORLD.toLowerCase()].includes(selected)) return true;
+  if (["india", LOCATION_INDIA.toLowerCase(), "all indian cities"].includes(selected)) {
+    return job.region === "India" || isIndiaLocation(`${job.location} ${job.region}`);
+  }
+  if (selected === LOCATION_REMOTE.toLowerCase()) return job.workplace === "Remote";
+  return `${job.location} ${job.region} ${job.workplace}`.toLowerCase().includes(selected);
+}
+
+export type PortalSearch = { name: string; url: string };
+
+export function getPortalSearchLinks(query: string, location: string): PortalSearch[] {
+  const keyword = query.trim() || "software engineer";
+  const selected = location.trim();
+  const where = ["All locations", LOCATION_WORLD, "Worldwide", ""].includes(selected) ? "" : selected === LOCATION_INDIA ? "India" : selected === LOCATION_REMOTE ? "Remote" : selected;
+  const indeed = new URL("https://in.indeed.com/jobs");
+  indeed.searchParams.set("q", keyword);
+  if (where) indeed.searchParams.set("l", where);
+  const linkedin = new URL("https://www.linkedin.com/jobs/search/");
+  linkedin.searchParams.set("keywords", keyword);
+  if (where) linkedin.searchParams.set("location", where);
+  const naukri = new URL("https://www.naukri.com/jobsearch/job-search.aspx");
+  naukri.searchParams.set("SearchType", "advanced");
+  naukri.searchParams.set("keyword", keyword);
+  if (where) naukri.searchParams.set("location", where);
+  return [
+    { name: "Indeed", url: indeed.toString() },
+    { name: "LinkedIn", url: linkedin.toString() },
+    { name: "Naukri", url: naukri.toString() },
+  ];
+}
 
 const normalize = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9+#]/g, "").replace(/nextjs/g, "next.js");
@@ -80,7 +153,7 @@ export function filterJobs(jobs: Job[], filters: JobFilters, profile: Profile) {
       const techCategories = ["Engineering", "Data & AI", "DevOps & Cloud", "Customer Engineering"];
       if (filters.category === "Non-IT" && techCategories.includes(job.category)) return false;
       if (filters.category !== "All roles" && filters.category !== "Non-IT" && job.category !== filters.category) return false;
-      if (filters.location !== "All locations" && !job.location.toLowerCase().includes(filters.location.toLowerCase())) return false;
+      if (!locationMatches(job, filters.location)) return false;
       if (filters.type !== "All types" && job.type !== filters.type) return false;
       if (filters.workplace !== "Any workplace" && job.workplace !== filters.workplace) return false;
       if (filters.region !== "Everywhere" && job.region !== filters.region) return false;

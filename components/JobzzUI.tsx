@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { Job } from "@/lib/data";
-import { calculateMatch, getInitials, safeExternalUrl, type JobFilters } from "@/lib/jobs";
+import { calculateMatch, getInitials, locationSuggestions, safeExternalUrl, type JobFilters } from "@/lib/jobs";
 
 export function Modal({
   children,
@@ -115,6 +115,7 @@ export function JobCard({
   onOpen: (job: Job) => void;
   compact?: boolean;
 }) {
+  const applyUrl = safeExternalUrl(job.applyUrl || job.sourceUrl);
   return (
     <article className={`job-card ${compact ? "job-card-compact" : ""}`}>
       <div className="job-card-main">
@@ -137,7 +138,7 @@ export function JobCard({
         <div className="source-line"><ShieldCheck size={14} /><span>{job.source}</span><span className="meta-dot">·</span><Clock3 size={13} /><span>{job.posted}</span></div>
         <div className="job-card-actions">
           <button className="text-button" onClick={() => onOpen(job)}>View details <ArrowRight size={14} /></button>
-          {job.verification === "verified" ? <a className="button button-small button-dark" href={safeExternalUrl(job.applyUrl)} target="_blank" rel="noreferrer">Apply <ArrowUpRight size={14} /></a> : <button className="button button-small button-dark" onClick={() => onOpen(job)}>Review <ArrowRight size={14} /></button>}
+          {applyUrl !== "#" ? <a className="button button-small button-dark" href={applyUrl} target="_blank" rel="noopener noreferrer">{job.verification === "verified" ? "Apply on source" : "View & apply"}<ArrowUpRight size={14} /></a> : <button className="button button-small button-dark" onClick={() => onOpen(job)}>Review <ArrowRight size={14} /></button>}
         </div>
       </div>
     </article>
@@ -162,7 +163,7 @@ export function FilterPanel({
     <div className="filter-panel-inner">
       <div className="filter-panel-title"><span><Search size={16} /> Refine results</span><button className="text-button" onClick={onClear}>Clear all</button></div>
       {select("Role category", "category", categories)}
-      {select("Location", "location", ["All locations", "Bengaluru", "Hyderabad", "Pune", "Noida", "India", "Worldwide", "Remote"])}
+      <label className="filter-field location-filter"><span>Location</span><input value={filters.location} onChange={(event) => onChange("location", event.target.value)} list="jobzz-location-suggestions" placeholder="Any Indian city or country" aria-label="Location, type any city or country" /><small>Type any city, state, or country</small><datalist id="jobzz-location-suggestions">{locationSuggestions.map((location) => <option key={location} value={location} />)}</datalist></label>
       {select("Region", "region", ["Everywhere", "India", "World"])}
       {select("Employment type", "type", ["All types", "Full-time", "Part-time", "Contract", "Internship"])}
       {select("Workplace", "workplace", ["Any workplace", "Remote", "Hybrid", "On-site"])}
