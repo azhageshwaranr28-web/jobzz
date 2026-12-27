@@ -585,10 +585,12 @@ export default function JobzzApp() {
       <div className="dashboard-grid">
         <section className="panel matches-panel">
           <SectionHeading eyebrow="Curated for you" title="Top 10 matches for you" action={<button className="text-button" onClick={() => navigate("jobs")}>View all jobs <ArrowRight size={14} /></button>} />
-          <div className="tab-row">{([{ id: "foryou", label: "For you" }, { id: "india", label: "India" }, { id: "world", label: "Worldwide" }, { id: "remote", label: "Remote" }] as const).map((tab) => <button key={tab.id} className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
-          <p className="panel-description">Public-feed links open the original listing. Review the source and employer before applying; verification badges remain separate.</p>
-          <div className="overview-job-list">{overviewMatches.map(({ job, match }) => <JobCard key={job.id} job={job} match={match} saved={savedIds.has(job.id)} onSave={(item) => void handleSaveJob(item)} onOpen={setSelectedJob} compact />)}</div>
-          {!overviewMatches.length && <EmptyState icon={<Search size={25} />} title="No matches in this view" description="Try another tab or explore all jobs with your filters." action={<button className="button button-secondary" onClick={() => navigate("jobs")}>Explore all jobs</button>} />}
+          {!user ? <EmptyState icon={<LockKeyhole size={25} />} title="Sign in to see your matches" description="Your local profile is ready. Sign in with Supabase to load public-feed listings and original application links." action={<button className="button button-primary" onClick={openAuth}>Sign in to search jobs <ArrowRight size={15} /></button>} /> : <>
+            <div className="tab-row">{([{ id: "foryou", label: "For you" }, { id: "india", label: "India" }, { id: "world", label: "Worldwide" }, { id: "remote", label: "Remote" }] as const).map((tab) => <button key={tab.id} className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
+            <p className="panel-description">Public-feed links open the original listing. Review the source and employer before applying; verification badges remain separate.</p>
+            <div className="overview-job-list">{overviewMatches.map(({ job, match }) => <JobCard key={job.id} job={job} match={match} saved={savedIds.has(job.id)} onSave={(item) => void handleSaveJob(item)} onOpen={setSelectedJob} compact />)}</div>
+            {!overviewMatches.length && <EmptyState icon={<Search size={25} />} title="No matches in this view" description="Try another tab or explore all jobs with your filters." action={<button className="button button-secondary" onClick={() => navigate("jobs")}>Explore all jobs</button>} />}
+          </>}
         </section>
 
         <aside className="dashboard-side">
