@@ -8,7 +8,7 @@ import {
   type Job,
   type Profile,
 } from "./data";
-import type { CommunityLeadRecord, ConnectionRecord, SavedSearchRecord } from "./integrations";
+import { asRecordUuid, type CommunityLeadRecord, type ConnectionRecord, type SavedSearchRecord } from "./integrations";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -346,7 +346,7 @@ export async function persistSavedJob(user: User | null, job: Job, saved: boolea
 
 export async function persistConnection(user: User | null, record: ConnectionRecord) {
   const now = new Date().toISOString();
-  const next = { ...record, userId: user?.id, updatedAt: now };
+  const next = { ...record, id: asRecordUuid(record.id), userId: user?.id, updatedAt: now };
   if (!user || !supabase) {
     const connections = getLocalConnections(user);
     const existing = connections.findIndex((item) => item.provider === record.provider);
@@ -356,7 +356,7 @@ export async function persistConnection(user: User | null, record: ConnectionRec
     return { synced: false, record: next };
   }
   const { data, error } = await supabase.from("connections").upsert({
-    id: record.id,
+    id: next.id,
     user_id: user.id,
     provider: record.provider,
     label: record.label,
@@ -392,17 +392,17 @@ export async function deleteConnection(user: User | null, record: ConnectionReco
 
 export async function persistSavedSearch(user: User | null, record: SavedSearchRecord) {
   const now = new Date().toISOString();
-  const next = { ...record, userId: user?.id, updatedAt: now };
+  const next = { ...record, id: asRecordUuid(record.id), userId: user?.id, updatedAt: now };
   if (!user || !supabase) {
     const searches = getLocalSavedSearches(user);
-    const existing = searches.findIndex((item) => item.id === record.id);
+    const existing = searches.findIndex((item) => item.id === record.id || item.id === next.id);
     if (existing >= 0) searches[existing] = next;
     else searches.unshift(next);
     saveLocalSavedSearches(searches, user);
     return { synced: false, record: next };
   }
   const { data, error } = await supabase.from("saved_searches").upsert({
-    id: record.id,
+    id: next.id,
     user_id: user.id,
     role: record.role,
     location: record.location,
@@ -416,7 +416,7 @@ export async function persistSavedSearch(user: User | null, record: SavedSearchR
   if (error) throw error;
   const saved = { ...next, id: data.id as string };
   const searches = getLocalSavedSearches(user);
-  const existing = searches.findIndex((item) => item.id === record.id);
+  const existing = searches.findIndex((item) => item.id === record.id || item.id === next.id);
   if (existing >= 0) searches[existing] = saved;
   else searches.unshift(saved);
   saveLocalSavedSearches(searches, user);

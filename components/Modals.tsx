@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { ApplicationRecord, ApplicationStatus, Job } from "@/lib/data";
 import { calculateMatch, formatDate, safeExternalUrl } from "@/lib/jobs";
+import { createRecordId } from "@/lib/integrations";
 import { CompanyLogo, Modal, VerificationBadge } from "./JobzzUI";
 
 export type AuthCredentials = { mode: "signin" | "signup"; email: string; password: string; fullName: string };
@@ -155,7 +156,7 @@ export function TrackModal({
     const shouldHaveDate = ["applied", "screening", "interview", "offer"].includes(status);
     try {
       await onSave({
-        id: existing?.id || (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${job.id}-${Date.now()}`),
+        id: existing?.id || createRecordId(),
         jobId: job.id,
         title: job.title,
         company: job.company,

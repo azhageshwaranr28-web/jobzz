@@ -68,7 +68,7 @@ import {
   safeExternalUrl,
   type JobFilters,
 } from "@/lib/jobs";
-import type { CommunityLeadRecord, ConnectionRecord, ConnectionSource, SavedSearchRecord } from "@/lib/integrations";
+import { createRecordId, type CommunityLeadRecord, type ConnectionRecord, type ConnectionSource, type SavedSearchRecord } from "@/lib/integrations";
 import {
   deleteConnection,
   deleteSavedSearch,
@@ -431,7 +431,7 @@ export default function JobzzApp() {
 
   const handleSaveSearch = async (role: string, location: string, frequency: string, source: "public" | "private") => {
     const now = new Date().toISOString();
-    const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `search-${Date.now()}`;
+    const id = createRecordId();
     const record: SavedSearchRecord = {
       id, role: role || "All roles", location, frequency, source,
       status: source === "private" ? "demo" : "active",
@@ -451,7 +451,7 @@ export default function JobzzApp() {
     }
     const now = new Date().toISOString();
     const record: ConnectionRecord = {
-      id: existing?.id || `demo-${source.id}-${Date.now()}`,
+      id: existing?.id || createRecordId(),
       provider: source.id, label: source.name, status: "demo", mode: "demo",
       permissions: source.permissions,
       note: "DEMO ONLY — no account connected and no private data accessed. Configure an official OAuth/API integration before syncing.",

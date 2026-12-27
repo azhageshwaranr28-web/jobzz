@@ -95,4 +95,4 @@ NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 ```
 
-Do not put a service-role key in browser code, commit `.env.local`, or paste credentials/tokens into chat. After adding the variables, redeploy the existing project. The job API is dynamic and fetches public feeds at runtime; a feed outage returns an empty result rather than silently turning research leads into verified jobs.
+Do not put a service-role key in browser code, commit `.env.local`, or paste credentials/tokens into chat. Local `.env.local` values do not automatically configure Vercel. If the deployed sign-in dialog reports that Supabase is not configured, add both public variables to the existing project and redeploy. The job API is dynamic and fetches public feeds at runtime; a feed outage returns an empty result rather than silently turning research leads into verified jobs.
