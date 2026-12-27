@@ -432,7 +432,7 @@ export default function JobzzApp() {
 
       <div className="stats-grid">
         <StatCard icon={<Target size={20} />} label="Top matches" value={jobs.length} note="Ranked for your profile" />
-        <StatCard icon={<ShieldCheck size={20} />} label="Source checked" value={jobs.filter((job) => job.verification === "verified").length} note="Original listings reviewed" tone="blue" />
+        <StatCard icon={<ShieldCheck size={20} />} label="Source checked" value={jobs.filter((job) => job.verification === "verified").length} note="Two independent checks required" tone="blue" />
         <StatCard icon={<BriefcaseBusiness size={20} />} label="Applications" value={applications.length} note={applications.length ? `${counts.interviews} interviews in motion` : "Start tracking your next move"} tone="violet" />
         <StatCard icon={<Heart size={20} />} label="Shortlisted" value={savedJobs.length} note="Your saved opportunities" tone="amber" />
       </div>
@@ -478,7 +478,7 @@ export default function JobzzApp() {
           <div className="results-toolbar"><div><strong>{visibleMatches.length}</strong> opportunities <span>·</span> ranked by your profile</div><div className="results-controls"><button className="button button-secondary filter-mobile-button" onClick={() => setFilterOpen(true)}><SlidersHorizontal size={15} />Filters</button><div className="select-wrap compact-select"><select value={sort} onChange={(event) => setSort(event.target.value as SortMode)}><option value="match">Best match</option><option value="newest">Newest first</option><option value="company">Company A–Z</option></select><ChevronDown size={14} /></div><div className="view-toggle"><button className={jobView === "list" ? "active" : ""} onClick={() => setJobView("list")} aria-label="List view"><List size={16} /></button><button className={jobView === "grid" ? "active" : ""} onClick={() => setJobView("grid")} aria-label="Grid view"><LayoutGrid size={16} /></button></div></div></div>
           <div className="results-caption"><span><i className="status-dot live" />{liveFeeds.length ? `${liveFeeds.length} public feeds connected · review required` : "No confirmed listings yet · refresh public feeds"}</span><span>Always open the original listing before applying.</span></div>
           <div className={`results-list ${jobView === "grid" ? "results-grid" : ""}`}>{visibleMatches.map(({ job, match }) => <JobCard key={job.id} job={job} match={match} saved={savedIds.has(job.id)} onSave={(item) => void handleSaveJob(item)} onOpen={setSelectedJob} />)}</div>
-          {!visibleMatches.length && <EmptyState icon={<Search size={26} />} title="No roles match those filters" description="Try widening your location, role, or source-status filters." action={<button className="button button-primary" onClick={clearFilters}>Clear all filters</button>} />}
+          {!visibleMatches.length && <EmptyState icon={<Search size={26} />} title={jobs.length ? "No roles match those filters" : "No confirmed jobs yet"} description={jobs.length ? "Try widening your location, role, or source-status filters." : "The public feeds are unavailable or still need independent verification. Browse official career portals while the review queue is empty."} action={jobs.length ? <button className="button button-primary" onClick={clearFilters}>Clear all filters</button> : <button className="button button-primary" onClick={() => navigate("sources")}>Browse official sources <ArrowRight size={15} /></button>} />}
         </section>
       </div>
     </div>

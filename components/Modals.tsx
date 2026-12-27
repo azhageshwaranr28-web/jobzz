@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  CircleHelp,
   Download,
   ExternalLink,
   FileText,
@@ -97,7 +98,7 @@ export function JobDetailModal({
         </div>
         <aside className="detail-aside">
           <div className="match-explain"><div className="eyebrow"><Sparkles size={13} /> Why this match?</div><ul>{match.reasons.map((reason) => <li key={reason}><Check size={13} />{reason}</li>)}</ul><p>Matches update when you edit your profile.</p></div>
-          <div className="verification-explain"><div className="eyebrow"><ShieldCheck size={13} /> Source check</div><ul>{job.checks.map((check) => <li key={check}><BadgeCheck size={13} />{check}</li>)}</ul><p>Always confirm the employer’s official domain before sharing documents.</p></div>
+          <div className="verification-explain"><div className="eyebrow"><ShieldCheck size={13} /> Source check</div><ul>{job.checks.map((check) => <li key={check}>{job.verification === "verified" ? <BadgeCheck size={13} /> : <CircleHelp size={13} />}{check}</li>)}</ul><p>Always confirm the employer’s official domain before sharing documents.</p></div>
           <div className="detail-meta-list"><span><CalendarDays size={14} />Posted: {job.posted}</span><span><Globe2 size={14} />{job.region}</span><span><FileText size={14} />{job.salary}</span></div>
           <a className="source-link" href={safeExternalUrl(job.sourceUrl)} target="_blank" rel="noreferrer">View original listing <ExternalLink size={14} /></a>
         </aside>
