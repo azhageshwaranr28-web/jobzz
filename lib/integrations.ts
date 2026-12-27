@@ -16,19 +16,6 @@ export function asRecordUuid(value: string) {
   return UUID_PATTERN.test(value) ? value : createRecordId();
 }
 
-export type ConnectionRecord = {
-  id: string;
-  provider: string;
-  label: string;
-  status: "demo" | "connected" | "setup_required";
-  mode: "demo" | "oauth" | "manual" | "api";
-  permissions: string[];
-  note: string;
-  userId?: string;
-  connectedAt: string;
-  updatedAt: string;
-};
-
 export type CommunityLeadRecord = {
   id: string;
   url: string;
@@ -44,8 +31,8 @@ export type SavedSearchRecord = {
   role: string;
   location: string;
   frequency: string;
-  source: "public" | "private";
-  status: "active" | "demo";
+  source: "public";
+  status: "active";
   lastCheckedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -63,13 +50,12 @@ export type ConnectionSource = {
   url: string;
   description: string;
   googleIntegration?: "gmail" | "drive" | "sheets";
-  demoRecord: boolean;
 };
 
 /**
  * This is a capability directory, not a list of credentials or a claim that
- * every service has a public job-search API. Private data is never requested
- * by the demo connection button.
+ * every service has a public job-search API. Jobzz never collects portal
+ * passwords, cookies, OTPs, or OAuth tokens here.
  */
 export const connectionSources: ConnectionSource[] = [
   {
@@ -78,12 +64,11 @@ export const connectionSources: ConnectionSource[] = [
     category: "Google workspace",
     access: "OAuth required",
     login: "Your Google account",
-    method: "Use a server-side Google OAuth flow with the gmail.readonly scope. Jobzz must store the resulting tokens securely and link them to your Supabase user; this demo does not read your inbox.",
+    method: "Use a server-side Google OAuth flow with the gmail.readonly scope. Jobzz must store the resulting tokens securely and link them to your Supabase user; Jobzz does not read your inbox without authorization.",
     permissions: ["gmail.readonly"],
     url: "https://console.cloud.google.com/",
     description: "Find job-related application emails only after you explicitly authorize read-only access.",
     googleIntegration: "gmail",
-    demoRecord: true,
   },
   {
     id: "drive",
@@ -96,7 +81,6 @@ export const connectionSources: ConnectionSource[] = [
     url: "https://console.cloud.google.com/",
     description: "Keep dated backups in a private Drive location without making them public.",
     googleIntegration: "drive",
-    demoRecord: true,
   },
   {
     id: "sheets",
@@ -104,12 +88,11 @@ export const connectionSources: ConnectionSource[] = [
     category: "Google workspace",
     access: "OAuth required",
     login: "Your Google account",
-    method: "Use Google OAuth with spreadsheets.readonly for an explicitly shared spreadsheet. No spreadsheet contents are accessed by this demo.",
+    method: "Use Google OAuth with spreadsheets.readonly for an explicitly shared spreadsheet. No spreadsheet contents are accessed until you authorize the integration.",
     permissions: ["spreadsheets.readonly"],
     url: "https://console.cloud.google.com/",
     description: "Optionally read a job tracker you choose to share with a read-only integration.",
     googleIntegration: "sheets",
-    demoRecord: true,
   },
   {
     id: "linkedin",
@@ -117,11 +100,10 @@ export const connectionSources: ConnectionSource[] = [
     category: "Job portal",
     access: "Login required",
     login: "Your LinkedIn account",
-    method: "Open LinkedIn manually, or use an approved LinkedIn partner integration where one is available. This demo does not automate a LinkedIn login or scrape job pages; account-specific saved jobs need an authorized export or partner route.",
+    method: "Open LinkedIn manually, or use an approved LinkedIn partner integration where one is available. Jobzz does not automate a LinkedIn login or scrape job pages; account-specific saved jobs need an authorized export or partner route.",
     permissions: ["No credentials collected"],
     url: "https://www.linkedin.com/jobs/",
     description: "A login-gated portal for public and saved job searches across locations.",
-    demoRecord: true,
   },
   {
     id: "naukri",
@@ -129,11 +111,10 @@ export const connectionSources: ConnectionSource[] = [
     category: "Job portal",
     access: "Login required",
     login: "Your Naukri account",
-    method: "Use Naukri's website manually or request an approved partnership/export route. This demo does not use passwords, cookies, or undocumented endpoints to read an account.",
+    method: "Use Naukri's website manually or request an approved partnership/export route. Jobzz does not use passwords, cookies, or undocumented endpoints to read an account.",
     permissions: ["No credentials collected"],
     url: "https://www.naukri.com/",
     description: "An India-focused portal; use its city search for any Indian city.",
-    demoRecord: true,
   },
   {
     id: "indeed",
@@ -141,11 +122,10 @@ export const connectionSources: ConnectionSource[] = [
     category: "Job portal",
     access: "Public + partner/API",
     login: "Public search; account login for saved data",
-    method: "Use Indeed's public search links for any city. Account-specific saved jobs or listings require an approved partner/export flow; this demo does not scrape Indeed or reuse a login.",
+    method: "Use Indeed's public search links for any city. Account-specific saved jobs or listings require an approved partner/export flow; Jobzz does not scrape Indeed or reuse a login.",
     permissions: ["No credentials collected"],
     url: "https://in.indeed.com/",
     description: "Public India and worldwide search links, with account data kept separate.",
-    demoRecord: true,
   },
   {
     id: "wellfound",
@@ -153,11 +133,10 @@ export const connectionSources: ConnectionSource[] = [
     category: "Job portal",
     access: "Login required",
     login: "Your Wellfound account",
-    method: "Open Wellfound manually or use an explicitly authorized export/partner integration. No automatic account monitoring is included in this demo.",
+    method: "Open Wellfound manually or use an explicitly authorized export/partner integration. No automatic account monitoring is included.",
     permissions: ["No credentials collected"],
     url: "https://wellfound.com/jobs",
     description: "Startup roles and company pages; private saved searches require authorization.",
-    demoRecord: true,
   },
   {
     id: "slack",
@@ -169,7 +148,6 @@ export const connectionSources: ConnectionSource[] = [
     permissions: ["channels:read (invited channels only)", "groups:read (private channels only)", "im:read (direct messages only)"],
     url: "https://api.slack.com/authentication/oauth-v2",
     description: "Optional job alerts in a workspace you authorize, never a general private-message monitor.",
-    demoRecord: true,
   },
   {
     id: "telegram",
@@ -181,7 +159,6 @@ export const connectionSources: ConnectionSource[] = [
     permissions: ["Messages sent to the bot only"],
     url: "https://core.telegram.org/bots/api",
     description: "Bot-delivered job updates, not access to a user's private Telegram account.",
-    demoRecord: true,
   },
   {
     id: "whatsapp",
@@ -193,7 +170,6 @@ export const connectionSources: ConnectionSource[] = [
     permissions: ["Business bot messages only"],
     url: "https://developers.facebook.com/docs/whatsapp/cloud-api/",
     description: "Business-channel alerts only; personal WhatsApp monitoring is not supported.",
-    demoRecord: true,
   },
   {
     id: "greenhouse",
@@ -205,7 +181,6 @@ export const connectionSources: ConnectionSource[] = [
     permissions: ["Public listings only by default"],
     url: "https://www.greenhouse.io/",
     description: "Employer career pages with original application links.",
-    demoRecord: false,
   },
   {
     id: "lever",
@@ -217,7 +192,6 @@ export const connectionSources: ConnectionSource[] = [
     permissions: ["Public listings only by default"],
     url: "https://jobs.lever.co/",
     description: "Direct employer listings and application destinations.",
-    demoRecord: false,
   },
   {
     id: "ashby",
@@ -229,7 +203,6 @@ export const connectionSources: ConnectionSource[] = [
     permissions: ["Public listings only by default"],
     url: "https://jobs.ashbyhq.com/",
     description: "Employer-hosted openings with direct source links.",
-    demoRecord: false,
   },
   {
     id: "workday",
@@ -241,7 +214,6 @@ export const connectionSources: ConnectionSource[] = [
     permissions: ["Employer authorization required"],
     url: "https://www.workday.com/en-us/careers.html",
     description: "Public employer career pages; private tenant monitoring needs employer credentials.",
-    demoRecord: true,
   },
 ];
 

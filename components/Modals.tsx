@@ -59,7 +59,7 @@ export function AuthModal({
 
   return (
     <Modal onClose={onClose} title={mode === "signin" ? "Welcome back" : "Create your private workspace"} eyebrow="Jobzz account">
-      <div className="auth-intro"><span className="auth-lock"><LockKeyhole size={21} /></span><p>Your resume, saved jobs, connections, and application history stay private to your account.</p></div>
+      <div className="auth-intro"><span className="auth-lock"><LockKeyhole size={21} /></span><p>Your profile, saved jobs, public search preferences, and application history stay private to your account.</p></div>
       <div className="oauth-buttons">
         <button type="button" className="button button-secondary" disabled={busy} onClick={() => void onOAuth("google")}><span className="provider-mark google-mark">G</span>Continue with Google</button>
         <button type="button" className="button button-secondary" disabled={busy} onClick={() => void onOAuth("github")}><span className="provider-mark">GH</span>Continue with GitHub</button>
@@ -75,7 +75,7 @@ export function AuthModal({
         {message && <div className="form-message success"><CheckCircle2 size={16} />{message}</div>}
         <button className="button button-primary button-full" disabled={busy}>{busy ? "Please wait…" : emailMethod === "magic" && mode === "signin" ? "Email me a sign-in link" : mode === "signin" ? "Sign in securely" : "Create account"}<ArrowUpRight size={16} /></button>
       </form>
-      <div className="auth-footer"><span>Your demo workspace is always available.</span><button className="text-button" onClick={onClose}>Explore demo <ArrowUpRight size={14} /></button></div>
+      <div className="auth-footer"><span>Your local workspace is always available.</span><button className="text-button" onClick={onClose}>Explore local workspace <ArrowUpRight size={14} /></button></div>
       <p className="fine-print">Google and GitHub require OAuth keys in Supabase Auth → Sign In / Providers. Email magic links use your email address; Gmail inbox matching is a separate, optional integration. We never ask for your password by email or chat.</p>
     </Modal>
   );
@@ -195,22 +195,20 @@ export function SaveSearchModal({
 }: {
   initialRole: string;
   initialLocation: string;
-  onSave: (role: string, location: string, frequency: string, source: "public" | "private") => Promise<void>;
+  onSave: (role: string, location: string) => Promise<void>;
   onClose: () => void;
 }) {
   const [role, setRole] = useState(initialRole === "All roles" ? "" : initialRole);
   const [location, setLocation] = useState(initialLocation === "All locations" ? "" : initialLocation);
-  const [frequency, setFrequency] = useState("Only when I visit");
-  const [source, setSource] = useState<"public" | "private">("public");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
-    try { await onSave(role, location || "All locations", frequency, source); onClose(); }
+    try { await onSave(role, location || "All locations"); onClose(); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Could not save this search."); }
     finally { setBusy(false); }
   };
-  return <Modal onClose={onClose} title="Save this job search" eyebrow="Your private preferences"><form className="stack-form" onSubmit={submit}><label>Role or keyword<input value={role} onChange={(event) => setRole(event.target.value)} placeholder="e.g. Full Stack Engineer" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Any Indian city, state, country, or Remote" /></label><label>Monitor<div className="select-wrap"><select value={source} onChange={(event) => setSource(event.target.value as "public" | "private")}><option value="public">Public feeds · manual refresh</option><option value="private">Authorized portal · setup required</option></select></div></label><label>Reminder preference<div className="select-wrap"><select value={frequency} onChange={(event) => setFrequency(event.target.value)}><option>Only when I visit</option><option>Daily</option><option>Weekly</option></select></div></label><div className="form-message success"><ShieldCheck size={16} />Saved to your workspace. This demo checks public feeds on demand; email delivery needs a scheduled notification service.</div>{error && <div className="form-message error">{error}</div>}<div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save search"}<Save size={15} /></button></div></form></Modal>;
+  return <Modal onClose={onClose} title="Save this job search" eyebrow="Your private preferences"><form className="stack-form" onSubmit={submit}><label>Role or keyword<input value={role} onChange={(event) => setRole(event.target.value)} placeholder="e.g. Full Stack Engineer" /></label><label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Any Indian city, state, country, or Remote" /></label><div className="form-message"><Globe2 size={16} />Public Remotive and Arbeitnow feeds only. Refresh manually; no private account is monitored.</div><div className="form-message success"><ShieldCheck size={16} />Saved to your workspace. Checks refresh public feeds on demand; no private account is accessed.</div>{error && <div className="form-message error">{error}</div>}<div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save search"}<Save size={15} /></button></div></form></Modal>;
 }
 
 export function IntegrationModal({ kind, onClose, onExport }: { kind: "gmail" | "drive" | "sheets"; onClose: () => void; onExport: () => void }) {
@@ -223,7 +221,7 @@ export function IntegrationModal({ kind, onClose, onExport }: { kind: "gmail" | 
     : drive
       ? "Upload a dated backup to a private Drive location, or manually download a JSON/CSV export."
       : "Read a spreadsheet only after you explicitly share it with a read-only integration.";
-  return <Modal onClose={onClose} title={title} eyebrow="Workspace integrations"><div className="integration-hero">{gmail ? <Mail size={25} /> : <Download size={25} />}<div><h3>{description}</h3><p>Required scope: <code>{scope}</code>. Tokens must stay on the server and be linked to your Supabase user.</p></div></div><div className="integration-steps"><div><span>1</span><p><strong>Create Google OAuth credentials</strong><br />Use Google Cloud Console. For Gmail/Drive/Sheets API access, register your app’s server-side OAuth redirect URI; do not reuse the Supabase Auth callback unless you are configuring Google sign-in. Never put client secrets in browser code.</p></div><div><span>2</span><p><strong>Build the server-side consent route</strong><br />Request only the scope above. Store tokens encrypted, associate them with auth.users.id, and provide a disconnect action.</p></div><div><span>3</span><p><strong>Review before syncing</strong><br />Verify sender domains and original job links. An email or spreadsheet row alone is not proof of a genuine vacancy.</p></div></div><div className="form-message"><LockKeyhole size={16} />End-user Google OAuth is not configured in this demo. The manual export and demo workspace records remain available.</div><div className="modal-actions">{drive && <button className="button button-primary" onClick={onExport}><Download size={15} />Download dated backup</button>}<button className="button button-secondary" onClick={onClose}>Close</button></div></Modal>;
+  return <Modal onClose={onClose} title={title} eyebrow="Workspace integrations"><div className="integration-hero">{gmail ? <Mail size={25} /> : <Download size={25} />}<div><h3>{description}</h3><p>Required scope: <code>{scope}</code>. Tokens must stay on the server and be linked to your Supabase user.</p></div></div><div className="integration-steps"><div><span>1</span><p><strong>Create Google OAuth credentials</strong><br />Use Google Cloud Console. For Gmail/Drive/Sheets API access, register your app’s server-side OAuth redirect URI; do not reuse the Supabase Auth callback unless you are configuring Google sign-in. Never put client secrets in browser code.</p></div><div><span>2</span><p><strong>Build the server-side consent route</strong><br />Request only the scope above. Store tokens encrypted, associate them with auth.users.id, and provide a disconnect action.</p></div><div><span>3</span><p><strong>Review before syncing</strong><br />Verify sender domains and original job links. An email or spreadsheet row alone is not proof of a genuine vacancy.</p></div></div><div className="form-message"><LockKeyhole size={16} />End-user Google OAuth requires separate setup. Manual export and your local workspace records remain available.</div><div className="modal-actions">{drive && <button className="button button-primary" onClick={onExport}><Download size={15} />Download dated backup</button>}<button className="button button-secondary" onClick={onClose}>Close</button></div></Modal>;
 }
 
 export function SafetyModal({ onClose }: { onClose: () => void }) {

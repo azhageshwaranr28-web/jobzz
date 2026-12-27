@@ -8,7 +8,7 @@ import {
   type Job,
   type Profile,
 } from "./data";
-import { asRecordUuid, type CommunityLeadRecord, type ConnectionRecord, type SavedSearchRecord } from "./integrations";
+import { asRecordUuid, type CommunityLeadRecord, type SavedSearchRecord } from "./integrations";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -26,17 +26,16 @@ const STORAGE_KEYS = {
   applications: "applications",
   saved: "saved-jobs",
   leads: "community-leads",
-  connections: "connections",
   savedSearches: "saved-searches",
 };
 
 type LocalUser = User | null | undefined;
 
-// Signed-in records are namespaced by Supabase auth.users.id. The demo
+// Signed-in records are namespaced by Supabase auth.users.id. The local
 // namespace is separate so a signed-out browser cannot inherit another
 // user's cloud records from local storage.
 function localKey(key: string, user?: LocalUser) {
-  return user ? `jobzz:user:${user.id}:${key}` : `jobzz:demo:${key}`;
+  return user ? `jobzz:user:${user.id}:${key}` : `jobzz:local:${key}`;
 }
 
 function readLocal<T>(key: string, fallback: T, user?: LocalUser): T {
@@ -44,10 +43,10 @@ function readLocal<T>(key: string, fallback: T, user?: LocalUser): T {
   try {
     const value = window.localStorage.getItem(localKey(key, user));
     if (value) return JSON.parse(value) as T;
-    // Migrate the original demo-only keys once. Never use these legacy values
-    // as a fallback for a signed-in user.
+    // Migrate non-demo browser data once. Never use legacy values as a
+    // fallback for a signed-in user.
     if (!user) {
-      const legacy = window.localStorage.getItem(`jobzz:${key}`);
+      const legacy = window.localStorage.getItem(`jobzz:demo:${key}`) || window.localStorage.getItem(`jobzz:${key}`);
       if (legacy) {
         const parsed = JSON.parse(legacy) as T;
         writeLocal(key, parsed, user);
@@ -97,20 +96,40 @@ export function saveLocalLeads<T>(leads: T[], user?: LocalUser) {
   writeLocal(STORAGE_KEYS.leads, leads, user);
 }
 
-export function getLocalConnections(user?: LocalUser): ConnectionRecord[] {
-  return readLocal<ConnectionRecord[]>(STORAGE_KEYS.connections, [], user);
-}
-
-export function saveLocalConnections(connections: ConnectionRecord[], user?: LocalUser) {
-  writeLocal(STORAGE_KEYS.connections, connections, user);
-}
-
 export function getLocalSavedSearches(user?: LocalUser): SavedSearchRecord[] {
-  return readLocal<SavedSearchRecord[]>(STORAGE_KEYS.savedSearches, [], user);
+  const stored = readLocal<SavedSearchRecord[]>(STORAGE_KEYS.savedSearches, [], user);
+  if (!Array.isArray(stored)) return [];
+  const withoutDemo = stored.filter((item) => String(item.status) !== "demo");
+  if (withoutDemo.length !== stored.length) writeLocal(STORAGE_KEYS.savedSearches, withoutDemo, user);
+  return withoutDemo.filter((item) => String(item.source) === "public" && String(item.status) === "active");
 }
 
 export function saveLocalSavedSearches(searches: SavedSearchRecord[], user?: LocalUser) {
   writeLocal(STORAGE_KEYS.savedSearches, searches, user);
+}
+
+function removeDemoSearchesFromKey(key: string) {
+  const raw = window.localStorage.getItem(key);
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return;
+    const kept = parsed.filter((item) => String((item as { status?: unknown } | null)?.status) !== "demo");
+    if (kept.length === parsed.length) return;
+    if (kept.length) window.localStorage.setItem(key, JSON.stringify(kept));
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Leave malformed legacy data untouched; the normal reader falls back safely.
+  }
+}
+
+/** Remove obsolete demo records without deleting other local workspace data. */
+export function removeLegacyDemoRecords(user?: LocalUser) {
+  if (typeof window === "undefined") return;
+  const connectionKeys = ["jobzz:connections", "jobzz:demo:connections", localKey("connections", user)];
+  connectionKeys.forEach((key) => window.localStorage.removeItem(key));
+  const searchKeys = ["jobzz:demo:saved-searches", "jobzz:saved-searches", localKey("saved-searches", user)];
+  searchKeys.forEach(removeDemoSearchesFromKey);
 }
 
 type ProfileRow = {
@@ -138,27 +157,14 @@ type ApplicationRow = {
 
 type SavedRow = { job_id: string; job: Job };
 
-type ConnectionRow = {
-  id: string;
-  user_id: string;
-  provider: string;
-  label: string;
-  status: ConnectionRecord["status"];
-  mode: ConnectionRecord["mode"];
-  permissions: string[];
-  note: string;
-  connected_at: string;
-  updated_at: string;
-};
-
 type SavedSearchRow = {
   id: string;
   user_id: string;
   role: string;
   location: string;
   frequency: string;
-  source: SavedSearchRecord["source"];
-  status: SavedSearchRecord["status"];
+  source: string;
+  status: string;
   last_checked_at: string | null;
   created_at: string;
   updated_at: string;
@@ -172,11 +178,10 @@ type IntegrationEventRow = {
 
 export async function fetchUserData(user: User) {
   if (!supabase) throw new Error("Supabase is not configured");
-  const [profileResult, applicationsResult, savedResult, connectionsResult, savedSearchesResult, eventsResult] = await Promise.all([
+  const [profileResult, applicationsResult, savedResult, savedSearchesResult, eventsResult] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase.from("applications").select("*").eq("user_id", user.id).order("updated_at", { ascending: false }),
     supabase.from("saved_jobs").select("job_id,job").eq("user_id", user.id),
-    supabase.from("connections").select("*").eq("user_id", user.id).order("updated_at", { ascending: false }),
     supabase.from("saved_searches").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
     supabase.from("integration_events").select("kind,payload,created_at").eq("user_id", user.id).order("created_at", { ascending: false }),
   ]);
@@ -184,7 +189,6 @@ export async function fetchUserData(user: User) {
   if (profileResult.error) throw profileResult.error;
   if (applicationsResult.error) throw applicationsResult.error;
   if (savedResult.error) throw savedResult.error;
-  if (connectionsResult.error) throw connectionsResult.error;
   if (savedSearchesResult.error) throw savedSearchesResult.error;
   if (eventsResult.error) throw eventsResult.error;
 
@@ -218,31 +222,20 @@ export async function fetchUserData(user: User) {
     .map((item) => item.job)
     .filter(Boolean);
 
-  const connections: ConnectionRecord[] = ((connectionsResult.data || []) as ConnectionRow[]).map((item) => ({
-    id: item.id,
-    provider: item.provider,
-    label: item.label,
-    status: item.status,
-    mode: item.mode,
-    permissions: item.permissions || [],
-    note: item.note || "",
-    userId: item.user_id,
-    connectedAt: item.connected_at,
-    updatedAt: item.updated_at,
-  }));
-
-  const savedSearches: SavedSearchRecord[] = ((savedSearchesResult.data || []) as SavedSearchRow[]).map((item) => ({
-    id: item.id,
-    role: item.role,
-    location: item.location,
-    frequency: item.frequency,
-    source: item.source,
-    status: item.status,
-    lastCheckedAt: item.last_checked_at,
-    createdAt: item.created_at,
-    updatedAt: item.updated_at,
-    userId: item.user_id,
-  }));
+  const savedSearches: SavedSearchRecord[] = ((savedSearchesResult.data || []) as SavedSearchRow[])
+    .filter((item) => item.source === "public" && item.status === "active")
+    .map((item) => ({
+      id: item.id,
+      role: item.role,
+      location: item.location,
+      frequency: item.frequency,
+      source: "public" as const,
+      status: "active" as const,
+      lastCheckedAt: item.last_checked_at,
+      createdAt: item.created_at,
+      updatedAt: item.updated_at,
+      userId: item.user_id,
+    }));
 
   const leads: CommunityLeadRecord[] = ((eventsResult.data || []) as IntegrationEventRow[])
     .filter((event) => event.kind === "community_lead_submitted")
@@ -260,7 +253,7 @@ export async function fetchUserData(user: User) {
     })
     .filter((lead) => lead.url.startsWith("https://") || lead.url.startsWith("http://"));
 
-  return { profile, applications, savedJobs, connections, savedSearches, leads };
+  return { profile, applications, savedJobs, savedSearches, leads };
 }
 
 export async function persistProfile(user: User | null, profile: Profile) {
@@ -344,55 +337,16 @@ export async function persistSavedJob(user: User | null, job: Job, saved: boolea
   return { synced: true, jobs };
 }
 
-export async function persistConnection(user: User | null, record: ConnectionRecord) {
-  const now = new Date().toISOString();
-  const next = { ...record, id: asRecordUuid(record.id), userId: user?.id, updatedAt: now };
-  if (!user || !supabase) {
-    const connections = getLocalConnections(user);
-    const existing = connections.findIndex((item) => item.provider === record.provider);
-    if (existing >= 0) connections[existing] = next;
-    else connections.unshift(next);
-    saveLocalConnections(connections, user);
-    return { synced: false, record: next };
-  }
-  const { data, error } = await supabase.from("connections").upsert({
-    id: next.id,
-    user_id: user.id,
-    provider: record.provider,
-    label: record.label,
-    status: record.status,
-    mode: record.mode,
-    permissions: record.permissions,
-    note: record.note,
-    connected_at: record.connectedAt,
-    updated_at: now,
-  }, { onConflict: "user_id,provider" }).select("id").single();
-  if (error) throw error;
-  const saved = { ...next, id: data.id as string };
-  const connections = getLocalConnections(user);
-  const existing = connections.findIndex((item) => item.provider === record.provider);
-  if (existing >= 0) connections[existing] = saved;
-  else connections.unshift(saved);
-  saveLocalConnections(connections, user);
-  return { synced: true, record: saved };
-}
-
-export async function deleteConnection(user: User | null, record: ConnectionRecord) {
-  if (!user || !supabase) {
-    const connections = getLocalConnections(user).filter((item) => item.id !== record.id && item.provider !== record.provider);
-    saveLocalConnections(connections, user);
-    return { synced: false };
-  }
-  const { error } = await supabase.from("connections").delete().eq("id", record.id).eq("user_id", user.id);
-  if (error) throw error;
-  const connections = getLocalConnections(user).filter((item) => item.id !== record.id);
-  saveLocalConnections(connections, user);
-  return { synced: true };
-}
-
 export async function persistSavedSearch(user: User | null, record: SavedSearchRecord) {
   const now = new Date().toISOString();
-  const next = { ...record, id: asRecordUuid(record.id), userId: user?.id, updatedAt: now };
+  const next: SavedSearchRecord = {
+    ...record,
+    source: "public",
+    status: "active",
+    id: asRecordUuid(record.id),
+    userId: user?.id,
+    updatedAt: now,
+  };
   if (!user || !supabase) {
     const searches = getLocalSavedSearches(user);
     const existing = searches.findIndex((item) => item.id === record.id || item.id === next.id);
@@ -407,8 +361,8 @@ export async function persistSavedSearch(user: User | null, record: SavedSearchR
     role: record.role,
     location: record.location,
     frequency: record.frequency,
-    source: record.source,
-    status: record.status,
+    source: next.source,
+    status: next.status,
     last_checked_at: record.lastCheckedAt,
     created_at: record.createdAt,
     updated_at: now,
