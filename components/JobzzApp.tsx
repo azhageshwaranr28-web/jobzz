@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { User } from "@supabase/supabase-js";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -11,7 +10,6 @@ import {
   Building2,
   CalendarDays,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock3,
@@ -28,7 +26,6 @@ import {
   List,
   Loader2,
   LockKeyhole,
-  LogOut,
   Mail,
   MapPin,
   Menu,
@@ -71,23 +68,18 @@ import {
 import { createRecordId, type CommunityLeadRecord, type SavedSearchRecord } from "@/lib/integrations";
 import {
   deleteSavedSearch,
-  fetchUserData,
   getLocalApplications,
   getLocalLeads,
   getLocalProfile,
   getLocalSavedJobs,
   getLocalSavedSearches,
-  isSupabaseConfigured,
-  logIntegrationEvent,
-  removeLegacyDemoRecords,
   persistApplication,
   persistProfile,
   persistSavedJob,
   persistSavedSearch,
-  saveLocalApplications,
+  removeLegacyDemoRecords,
   saveLocalLeads,
-  supabase,
-} from "@/lib/supabase";
+} from "@/lib/workspace";
 import {
   CompanyLogo,
   EmptyState,
@@ -100,14 +92,11 @@ import {
 } from "./JobzzUI";
 import { ConnectionsWorkspace } from "./ConnectionsWorkspace";
 import {
-  AuthModal,
   IntegrationModal,
   JobDetailModal,
   SafetyModal,
   SaveSearchModal,
   TrackModal,
-  type AuthCredentials,
-  type OAuthProvider,
 } from "./Modals";
 
 type Page = "overview" | "jobs" | "applications" | "walkin" | "sources" | "connections" | "profile";
@@ -163,15 +152,8 @@ export default function JobzzApp() {
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [savedJobs, setSavedJobs] = useState<Job[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearchRecord[]>([]);
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const sessionUserRef = useRef<string | null | undefined>(undefined);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [trackJob, setTrackJob] = useState<Job | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState("");
-  const [authMessage, setAuthMessage] = useState("");
   const [saveSearchOpen, setSaveSearchOpen] = useState(false);
   const [integration, setIntegration] = useState<"gmail" | "drive" | "sheets" | null>(null);
   const [safetyOpen, setSafetyOpen] = useState(false);
@@ -193,35 +175,9 @@ export default function JobzzApp() {
   const closeToast = useCallback(() => setToast(null), []);
 
   const fetchJobs = useCallback(async () => {
-    if (!supabase) {
-      setJobs([]);
-      setFeedStatus([]);
-      setLoadingJobs(false);
-      setAuthOpen(true);
-      notify("Supabase authentication is not configured. Job search requires sign-in.");
-      return;
-    }
     setLoadingJobs(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        setJobs([]);
-        setFeedStatus([]);
-        setAuthOpen(true);
-        notify("Sign in to search jobs.");
-        return;
-      }
-      const response = await fetch("/api/jobs", {
-        cache: "no-store",
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (response.status === 401 || response.status === 403) {
-        setJobs([]);
-        setFeedStatus([]);
-        setAuthOpen(true);
-        notify("Your session has expired. Please sign in again to search jobs.");
-        return;
-      }
+      const response = await fetch("/api/jobs", { cache: "no-store" });
       if (!response.ok) throw new Error("Job feed is temporarily unavailable");
       const payload = await response.json() as { jobs: Job[]; feedStatus: FeedStatus[] };
       const unique = new Map<string, Job>();
@@ -229,33 +185,13 @@ export default function JobzzApp() {
       setJobs(Array.from(unique.values()));
       setFeedStatus(payload.feedStatus || []);
     } catch {
+      setJobs([]);
       setFeedStatus([
         { source: "Remotive", status: "unavailable", count: 0 },
         { source: "Arbeitnow", status: "unavailable", count: 0 },
       ]);
       notify("Live feeds are unavailable. No listing is marked confirmed until two independent checks pass.");
     } finally { setLoadingJobs(false); }
-  }, [notify]);
-
-  const loadUserData = useCallback(async (nextUser: User) => {
-    try {
-      const data = await fetchUserData(nextUser);
-      setProfile(data.profile);
-      setProfileDraft(data.profile);
-      setApplications(data.applications);
-      setSavedJobs(data.savedJobs);
-      setSavedSearches(data.savedSearches.filter((item) => item.source === "public"));
-      setLeads(data.leads);
-    } catch {
-      const localProfile = getLocalProfile(nextUser);
-      setProfile(localProfile);
-      setProfileDraft(localProfile);
-      setApplications(getLocalApplications(nextUser));
-      setSavedJobs(getLocalSavedJobs(nextUser));
-      setSavedSearches(getLocalSavedSearches(nextUser).filter((item) => item.source === "public"));
-      setLeads(getLocalLeads<CommunityLead>(nextUser));
-      notify("Signed in. Could not sync cloud data, so this user’s device-local copy is shown.");
-    }
   }, [notify]);
 
   useEffect(() => {
@@ -268,49 +204,8 @@ export default function JobzzApp() {
     setSavedSearches(getLocalSavedSearches().filter((item) => item.source === "public"));
     setLeads(getLocalLeads<CommunityLead>());
     setToday(new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long" }).format(new Date()));
-
-    if (!supabase) {
-      setAuthReady(true);
-      setLoadingJobs(false);
-      return;
-    }
-
-    let mounted = true;
-    const applySession = (nextUser: User | null) => {
-      if (!mounted) return;
-      removeLegacyDemoRecords(nextUser);
-      setUser(nextUser);
-      setAuthReady(true);
-      const nextUserId = nextUser?.id ?? null;
-      if (sessionUserRef.current === nextUserId) return;
-      sessionUserRef.current = nextUserId;
-
-      if (nextUser) {
-        window.setTimeout(() => {
-          if (!mounted) return;
-          void loadUserData(nextUser);
-          void fetchJobs();
-        }, 0);
-      } else {
-        const localProfile = getLocalProfile();
-        setProfile(localProfile);
-        setProfileDraft(localProfile);
-        setApplications(getLocalApplications());
-        setSavedJobs(getLocalSavedJobs());
-        setSavedSearches(getLocalSavedSearches().filter((item) => item.source === "public"));
-        setLeads(getLocalLeads<CommunityLead>());
-        setJobs([]);
-        setFeedStatus([]);
-        setLoadingJobs(false);
-        setSelectedJob(null);
-        setTrackJob(null);
-      }
-    };
-
-    void supabase.auth.getSession().then(({ data }) => applySession(data.session?.user || null));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => applySession(session?.user || null));
-    return () => { mounted = false; listener.subscription.unsubscribe(); };
-  }, [fetchJobs, loadUserData]);
+    void fetchJobs();
+  }, [fetchJobs]);
 
   useEffect(() => { setProfileDraft(profile); }, [profile]);
 
@@ -334,7 +229,7 @@ export default function JobzzApp() {
   const savedIds = useMemo(() => new Set(savedJobs.map((job) => job.id)), [savedJobs]);
   const counts = applicationCounts(applications);
   const completion = profileCompleteness(profile);
-  const displayName = profile.fullName || String(user?.user_metadata?.full_name || "Job seeker");
+  const displayName = profile.fullName || "Job seeker";
   const liveFeeds = feedStatus.filter((feed) => feed.status === "live");
   const indiaCount = jobs.filter((job) => job.region === "India").length;
   const worldCount = jobs.filter((job) => job.region === "World").length;
@@ -351,34 +246,22 @@ export default function JobzzApp() {
 
   const updateFilter = (key: keyof JobFilters, value: string) => setFilters((current) => ({ ...current, [key]: value }));
   const clearFilters = () => setFilters(emptyFilters);
-  const openAuth = () => { setAuthError(""); setAuthMessage(""); setAuthOpen(true); };
-  const openSaveSearch = () => {
-    if (!user) {
-      openAuth();
-      notify("Sign in to save a public job search.");
-      return;
-    }
-    setSaveSearchOpen(true);
-  };
+  const openSaveSearch = () => setSaveSearchOpen(true);
   const openTrack = (job: Job) => { setSelectedJob(null); setTrackJob(job); };
 
   const handleSaveJob = async (job: Job) => {
     const isSaved = savedIds.has(job.id);
     try {
-      const result = await persistSavedJob(user, job, !isSaved);
-      setSavedJobs(result.jobs);
-      notify(result.synced ? (isSaved ? "Removed from your cloud shortlist." : "Saved to your private shortlist.") : (isSaved ? "Removed from this device’s shortlist." : "Saved on this device. Sign in to sync."));
+      const next = persistSavedJob(job, !isSaved);
+      setSavedJobs(next);
+      notify(isSaved ? "Removed from this device’s shortlist." : "Saved on this device.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not update your shortlist."); }
   };
 
   const handlePersistApplication = async (record: ApplicationRecord) => {
-    const result = await persistApplication(user, record);
-    setApplications((current) => {
-      const next = [result.record, ...current.filter((item) => item.jobId !== record.jobId)];
-      if (!user) saveLocalApplications(next, user);
-      return next;
-    });
-    notify(result.synced ? "Application updated in your private workspace." : "Application saved on this device. Sign in to sync.");
+    const saved = persistApplication(record);
+    setApplications((current) => [saved, ...current.filter((item) => item.jobId !== record.jobId)]);
+    notify("Application saved on this device.");
   };
 
   const handleStatusChange = async (record: ApplicationRecord, status: ApplicationStatus) => {
@@ -394,82 +277,10 @@ export default function JobzzApp() {
   const handleProfileSave = async (event: FormEvent) => {
     event.preventDefault();
     try {
-      const result = await persistProfile(user, profileDraft);
+      persistProfile(profileDraft);
       setProfile(profileDraft);
-      notify(result.synced ? "Profile saved securely to Supabase." : "Profile saved on this device. Sign in to sync across devices.");
+      notify("Profile saved on this device.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not save your profile."); }
-  };
-
-  const handleAuth = async (credentials: AuthCredentials) => {
-    if (!supabase) { setAuthError("Supabase authentication is not configured yet."); return; }
-    setAuthBusy(true); setAuthError(""); setAuthMessage("");
-    try {
-      if (credentials.mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email: credentials.email,
-          password: credentials.password,
-          options: { data: { full_name: credentials.fullName } },
-        });
-        if (error) throw error;
-        if (data.session && data.user) {
-          sessionUserRef.current = data.user.id;
-          setUser(data.user); setAuthReady(true); await loadUserData(data.user); void fetchJobs(); setAuthOpen(false); notify("Your private Jobzz workspace is ready.");
-        } else setAuthMessage("Check your inbox to confirm your email, then sign in.");
-      } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email: credentials.email, password: credentials.password });
-        if (error) throw error;
-        if (data.user) {
-          sessionUserRef.current = data.user.id;
-          setUser(data.user); setAuthReady(true); await loadUserData(data.user); void fetchJobs(); setAuthOpen(false); notify("Welcome back to your private workspace.");
-        }
-      }
-    } catch (error) { setAuthError(error instanceof Error ? error.message : "Could not authenticate. Please try again."); }
-    finally { setAuthBusy(false); }
-  };
-
-  const handleOAuth = async (provider: OAuthProvider) => {
-    if (!supabase) { setAuthError("Supabase authentication is not configured yet."); return; }
-    setAuthBusy(true); setAuthError(""); setAuthMessage("");
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo: `${window.location.origin}/` },
-      });
-      if (error) throw error;
-    } catch (error) {
-      const providerName = provider === "google" ? "Google" : "GitHub";
-      setAuthError(`${providerName} sign-in needs OAuth keys enabled in Supabase Auth → Sign In / Providers. ${error instanceof Error ? error.message : "Please try again."}`);
-    } finally { setAuthBusy(false); }
-  };
-
-  const handleMagicLink = async (email: string) => {
-    if (!supabase) { setAuthError("Supabase authentication is not configured yet."); return; }
-    setAuthBusy(true); setAuthError(""); setAuthMessage("");
-    try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: `${window.location.origin}/` },
-      });
-      if (error) throw error;
-      setAuthMessage("Check your inbox for a secure sign-in link. The link expires shortly.");
-    } catch (error) { setAuthError(error instanceof Error ? error.message : "Could not send a sign-in link."); }
-    finally { setAuthBusy(false); }
-  };
-
-  const handleSignOut = async () => {
-    if (supabase) await supabase.auth.signOut();
-    removeLegacyDemoRecords();
-    const localProfile = getLocalProfile();
-    sessionUserRef.current = null;
-    setUser(null);
-    setAuthReady(true);
-    setProfile(localProfile); setProfileDraft(localProfile);
-    setApplications(getLocalApplications()); setSavedJobs(getLocalSavedJobs());
-    setSavedSearches(getLocalSavedSearches().filter((item) => item.source === "public"));
-    setLeads(getLocalLeads<CommunityLead>());
-    setJobs([]); setFeedStatus([]); setLoadingJobs(false);
-    setSelectedJob(null); setTrackJob(null);
-    notify("Signed out. Your separate local workspace is still available.");
   };
 
   const handleExportCsv = () => {
@@ -479,49 +290,35 @@ export default function JobzzApp() {
   };
 
   const handleExportBackup = () => {
-    const backup = { exportedAt: new Date().toISOString(), ownerId: user?.id || "local-workspace", profile, applications, savedJobs, savedSearches, leads };
+    const backup = { exportedAt: new Date().toISOString(), ownerId: "local-workspace", profile, applications, savedJobs, savedSearches, leads };
     downloadTextFile(`jobzz-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2), "application/json");
     notify("Private JSON backup downloaded. Automatic Drive upload requires end-user OAuth.");
   };
 
   const handleSaveSearch = async (role: string, location: string) => {
-    if (!user) {
-      setSaveSearchOpen(false);
-      setAuthOpen(true);
-      notify("Sign in to save a job search.");
-      return;
-    }
     const now = new Date().toISOString();
-    const id = createRecordId();
     const record: SavedSearchRecord = {
-      id, role: role || "All roles", location, frequency: "Only when I visit", source: "public",
-      status: "active",
-      lastCheckedAt: null, createdAt: now, updatedAt: now,
+      id: createRecordId(), role: role || "All roles", location, frequency: "Only when I visit", source: "public",
+      status: "active", lastCheckedAt: null, createdAt: now, updatedAt: now,
     };
-    const result = await persistSavedSearch(user, record);
-    setSavedSearches((current) => [result.record, ...current.filter((item) => item.id !== record.id)]);
-    try { await logIntegrationEvent(user, "saved_search", { role: record.role, location: record.location, frequency: record.frequency, source: record.source }); } catch { /* The workspace record is already saved. */ }
-    notify(result.synced ? "Saved search synced to your private cloud workspace." : "Saved search stored on this device.");
+    const saved = persistSavedSearch(record);
+    setSavedSearches((current) => [saved, ...current.filter((item) => item.id !== record.id && item.id !== saved.id)]);
+    notify("Saved search stored on this device.");
   };
 
   const handleRemoveSearch = async (record: SavedSearchRecord) => {
     try {
-      await deleteSavedSearch(user, record);
+      deleteSavedSearch(record);
       setSavedSearches((current) => current.filter((item) => item.id !== record.id));
       notify("Saved search removed.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not remove the saved search."); }
   };
 
   const handleCheckSearch = async (record: SavedSearchRecord) => {
-    if (!user) {
-      setAuthOpen(true);
-      notify("Sign in to refresh public job feeds.");
-      return;
-    }
     const now = new Date().toISOString();
     try {
-      const result = await persistSavedSearch(user, { ...record, lastCheckedAt: now });
-      setSavedSearches((current) => current.map((item) => item.id === record.id ? result.record : item));
+      const saved = persistSavedSearch({ ...record, lastCheckedAt: now });
+      setSavedSearches((current) => current.map((item) => item.id === record.id || item.id === saved.id ? saved : item));
       await fetchJobs();
       notify("Public feeds refreshed. Listings remain source-attributed review items.");
     } catch (error) { notify(error instanceof Error ? error.message : "Could not refresh this saved search."); }
@@ -533,8 +330,8 @@ export default function JobzzApp() {
     if (url === "#") { notify("Paste a valid http(s) link for review."); return; }
     const lead: CommunityLead = { id: `${Date.now()}`, url, company: leadCompany.trim() || "Company not supplied", role: leadRole.trim() || "Role not supplied", status: "Needs review", createdAt: new Date().toISOString() };
     const next = [lead, ...leads];
-    setLeads(next); saveLocalLeads(next, user);
-    try { await logIntegrationEvent(user, "community_lead_submitted", lead); } catch { /* Keep the local review record if the audit event fails. */ }
+    setLeads(next);
+    saveLocalLeads(next);
     setLeadUrl(""); setLeadCompany(""); setLeadRole("");
     notify("Lead saved as Needs review. It will not appear as a verified job.");
   };
@@ -543,7 +340,6 @@ export default function JobzzApp() {
     event.preventDefault();
     setFilters((current) => ({ ...current, query: heroQuery, location: heroLocation }));
     navigate("jobs");
-    if (!user) openAuth();
   };
 
   const navItems: { id: Page; label: string; icon: ReactNode }[] = [
@@ -585,12 +381,10 @@ export default function JobzzApp() {
       <div className="dashboard-grid">
         <section className="panel matches-panel">
           <SectionHeading eyebrow="Curated for you" title="Top 10 matches for you" action={<button className="text-button" onClick={() => navigate("jobs")}>View all jobs <ArrowRight size={14} /></button>} />
-          {!user ? <EmptyState icon={<LockKeyhole size={25} />} title="Sign in to see your matches" description="Your local profile is ready. Sign in with Supabase to load public-feed listings and original application links." action={<button className="button button-primary" onClick={openAuth}>Sign in to search jobs <ArrowRight size={15} /></button>} /> : <>
-            <div className="tab-row">{([{ id: "foryou", label: "For you" }, { id: "india", label: "India" }, { id: "world", label: "Worldwide" }, { id: "remote", label: "Remote" }] as const).map((tab) => <button key={tab.id} className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
-            <p className="panel-description">Public-feed links open the original listing. Review the source and employer before applying; verification badges remain separate.</p>
-            <div className="overview-job-list">{overviewMatches.map(({ job, match }) => <JobCard key={job.id} job={job} match={match} saved={savedIds.has(job.id)} onSave={(item) => void handleSaveJob(item)} onOpen={setSelectedJob} compact />)}</div>
-            {!overviewMatches.length && <EmptyState icon={<Search size={25} />} title="No matches in this view" description="Try another tab or explore all jobs with your filters." action={<button className="button button-secondary" onClick={() => navigate("jobs")}>Explore all jobs</button>} />}
-          </>}
+          <div className="tab-row">{([{ id: "foryou", label: "For you" }, { id: "india", label: "India" }, { id: "world", label: "Worldwide" }, { id: "remote", label: "Remote" }] as const).map((tab) => <button key={tab.id} className={activeTab === tab.id ? "active" : ""} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
+          <p className="panel-description">Public-feed links open the original listing. Review the source and employer before applying; verification badges remain separate.</p>
+          <div className="overview-job-list">{overviewMatches.map(({ job, match }) => <JobCard key={job.id} job={job} match={match} saved={savedIds.has(job.id)} onSave={(item) => void handleSaveJob(item)} onOpen={setSelectedJob} compact />)}</div>
+          {!overviewMatches.length && <EmptyState icon={<Search size={25} />} title="No matches in this view" description="Try another tab or explore all jobs with your filters." action={<button className="button button-secondary" onClick={() => navigate("jobs")}>Explore all jobs</button>} />}
         </section>
 
         <aside className="dashboard-side">
@@ -612,19 +406,6 @@ export default function JobzzApp() {
       </div>
 
       <section className="category-section"><SectionHeading eyebrow="Explore your options" title="Roles that fit your next chapter" action={<button className="text-button" onClick={() => { clearFilters(); navigate("jobs"); }}>Browse everything <ArrowRight size={14} /></button>} /><div className="category-grid">{[{ name: "Engineering", label: "Engineering", note: "Build products & platforms" }, { name: "Data & AI", label: "Data & AI", note: "Models, pipelines & insights" }, { name: "DevOps & Cloud", label: "DevOps & Cloud", note: "Infrastructure & reliability" }, { name: "Non-IT", label: "Non-IT & other", note: "Design, sales, finance & more" }].map((category) => { const count = category.name === "Non-IT" ? jobs.filter((job) => !techCategories.includes(job.category)).length : jobs.filter((job) => job.category === category.name).length; return <button className="category-card" key={category.name} onClick={() => { setFilters({ ...emptyFilters, category: category.name }); navigate("jobs"); }}><span className="category-icon"><CategoryGlyph name={category.name} /></span><div><strong>{category.label}</strong><span>{category.note}</span></div><span className="category-count">{count}</span><ChevronRight size={17} /></button>; })}</div></section>
-    </div>
-  );
-
-  const renderSessionLoading = () => (
-    <div className="page jobs-page">
-      <section className="panel"><EmptyState icon={<Loader2 className="spin" size={26} />} title="Checking your session" description="Job search becomes available after Supabase confirms your sign-in." /></section>
-    </div>
-  );
-
-  const renderAuthRequired = () => (
-    <div className="page jobs-page">
-      <div className="page-heading"><div><div className="eyebrow">Job explorer</div><h1>Sign in to <span>find work.</span></h1><p>Your local profile and workspace are still available. Sign in to load official public-feed listings.</p></div></div>
-      <section className="panel"><EmptyState icon={<LockKeyhole size={26} />} title="Authentication required" description="Job search and feed refreshes require a Supabase account. We never ask for a portal password, OTP, cookie, or private account token." action={<button className="button button-primary" onClick={openAuth}><LockKeyhole size={15} />Sign in to search jobs <ArrowRight size={15} /></button>} /></section>
     </div>
   );
 
@@ -654,7 +435,7 @@ export default function JobzzApp() {
       <section className="panel applications-panel"><SectionHeading title="Your applications" action={<div className="select-wrap compact-select"><select value={appFilter} onChange={(event) => setAppFilter(event.target.value)}><option value="all">All stages</option><option value="saved">Saved</option><option value="applied">Applied</option><option value="screening">Screening</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="rejected">Not selected</option><option value="withdrawn">Withdrawn</option></select><ChevronDown size={14} /></div>} />
         {filteredApplications.length ? <div className="application-table"><div className="application-table-head"><span>Role & company</span><span>Stage</span><span>Last updated</span><span>Notes</span><span /></div>{filteredApplications.map((record) => { const job = jobs.find((item) => item.id === record.jobId) || jobFromRecord(record); return <div className="application-row" key={record.id}><div className="application-role"><CompanyLogo job={job} size="small" /><div><strong>{record.title}</strong><span>{record.company} · {record.location}</span></div></div><div><div className="select-wrap status-select"><select value={record.status} onChange={(event) => void handleStatusChange(record, event.target.value as ApplicationStatus)}><option value="saved">Saved</option><option value="applied">Applied</option><option value="screening">Screening</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="rejected">Not selected</option><option value="withdrawn">Withdrawn</option></select><ChevronDown size={13} /></div></div><span className="application-date">{formatDate(record.updatedAt)}</span><span className="application-notes">{record.notes || "—"}</span><button className="icon-button" onClick={() => openTrack(job)} aria-label="Edit application"><MoreHorizontal size={18} /></button></div>; })}</div> : <EmptyState icon={<BriefcaseBusiness size={27} />} title={applications.length ? "No applications at this stage" : "Your next opportunity starts here"} description={applications.length ? "Choose another stage to see your records." : "Save a job or mark a role as applied and it will appear here with its own timeline."} action={<button className="button button-primary" onClick={() => navigate("jobs")}>Find your next role <ArrowRight size={15} /></button>} />}
       </section>
-      <div className="tracker-footer-note"><ShieldCheck size={16} /><span>Your application records are protected by Supabase row-level security when you sign in.</span><button className="text-button" onClick={() => setIntegration("drive")}>Backup to Drive <Download size={14} /></button></div>
+      <div className="tracker-footer-note"><ShieldCheck size={16} /><span>Application records are stored on this device. Download a backup to keep them portable.</span><button className="text-button" onClick={() => setIntegration("drive")}>Backup to Drive <Download size={14} /></button></div>
     </div>
   );
 
@@ -680,28 +461,26 @@ export default function JobzzApp() {
 
   const renderConnections = () => (
     <ConnectionsWorkspace
-      user={user}
       savedSearches={savedSearches}
       feedCount={liveFeeds.length}
       onCheckSearch={handleCheckSearch}
       onRemoveSearch={handleRemoveSearch}
       onNewSearch={openSaveSearch}
       onOpenIntegration={(kind) => setIntegration(kind)}
-      onOpenAuth={openAuth}
       onExport={handleExportBackup}
     />
   );
 
   const renderProfile = () => (
     <div className="page profile-page">
-      <div className="page-heading"><div><div className="eyebrow">Your private job profile</div><h1>Tell Jobzz <span>what matters.</span></h1><p>Better profile details mean more relevant skill matches and a more useful shortlist.</p></div><div className="profile-heading-card"><ProgressRing value={profileCompleteness(profileDraft)} size={66} /><div><strong>{displayName}</strong><span>{user ? user.email : "Local profile · saved on this device"}</span></div></div></div>
+      <div className="page-heading"><div><div className="eyebrow">Your private job profile</div><h1>Tell Jobzz <span>what matters.</span></h1><p>Better profile details mean more relevant skill matches and a more useful shortlist.</p></div><div className="profile-heading-card"><ProgressRing value={profileCompleteness(profileDraft)} size={66} /><div><strong>{displayName}</strong><span>Local profile · saved on this device</span></div></div></div>
       <form className="profile-layout" onSubmit={handleProfileSave}>
         <div className="profile-form-column"><section className="panel profile-form-section"><SectionHeading eyebrow="The basics" title="Professional profile" /><div className="profile-form-grid"><label>Full name<input value={profileDraft.fullName} onChange={(event) => setProfileDraft({ ...profileDraft, fullName: event.target.value })} placeholder="Your name" /></label><label>Professional headline<input value={profileDraft.headline} onChange={(event) => setProfileDraft({ ...profileDraft, headline: event.target.value })} placeholder="e.g. Full-stack engineer" /></label><label>Location<input value={profileDraft.location} onChange={(event) => setProfileDraft({ ...profileDraft, location: event.target.value })} placeholder="City, country" /></label><label>Experience (years)<input type="number" min="0" max="60" value={profileDraft.experienceYears} onChange={(event) => setProfileDraft({ ...profileDraft, experienceYears: Number(event.target.value) })} /></label></div><label className="full-field">Skills <span className="label-hint">Separate with commas</span><input value={profileDraft.skills.join(", ")} onChange={(event) => setProfileDraft({ ...profileDraft, skills: event.target.value.split(",").map((skill) => skill.trim()).filter(Boolean) })} placeholder="React, Python, SQL, Cloud" /></label></section>
           <section className="panel profile-form-section"><SectionHeading eyebrow="Resume context" title="Resume highlights" action={<FileText size={19} />} /><p className="panel-description">Paste the parts you want to match against job descriptions. Avoid sensitive identity or financial details.</p><textarea className="resume-textarea" rows={8} value={profileDraft.resumeText} onChange={(event) => setProfileDraft({ ...profileDraft, resumeText: event.target.value })} placeholder="Paste your resume highlights, projects, technologies, and experience here…" /><div className="privacy-inline"><LockKeyhole size={14} />Stored privately with your profile. Never included in public job listings.</div></section>
           <section className="panel profile-form-section"><SectionHeading eyebrow="Job preferences" title="What you’re looking for" /><div className="profile-form-grid"><label>Target roles <span className="label-hint">Comma separated</span><input value={profileDraft.preferences.roles.join(", ")} onChange={(event) => setProfileDraft({ ...profileDraft, preferences: { ...profileDraft.preferences, roles: event.target.value.split(",").map((role) => role.trim()).filter(Boolean) } })} placeholder="Software Engineer, AI / ML" /></label><label>Preferred locations <span className="label-hint">Comma separated</span><input value={profileDraft.preferences.locations.join(", ")} onChange={(event) => setProfileDraft({ ...profileDraft, preferences: { ...profileDraft.preferences, locations: event.target.value.split(",").map((location) => location.trim()).filter(Boolean) } })} placeholder="Bengaluru, India, Remote" /></label><label>Minimum salary (annual)<input type="number" min="0" value={profileDraft.preferences.salaryMin} onChange={(event) => setProfileDraft({ ...profileDraft, preferences: { ...profileDraft.preferences, salaryMin: Number(event.target.value) } })} placeholder="0" /></label><label className="checkbox-field"><input type="checkbox" checked={profileDraft.preferences.remoteOnly} onChange={(event) => setProfileDraft({ ...profileDraft, preferences: { ...profileDraft.preferences, remoteOnly: event.target.checked } })} /><span><strong>Remote only</strong><small>Prioritize remote roles in your matches</small></span></label></div><div className="job-type-picker"><span>Employment types</span><div>{["Full-time", "Part-time", "Contract", "Internship"].map((type) => <label key={type} className={profileDraft.preferences.jobTypes.includes(type) ? "selected" : ""}><input type="checkbox" checked={profileDraft.preferences.jobTypes.includes(type)} onChange={(event) => setProfileDraft({ ...profileDraft, preferences: { ...profileDraft.preferences, jobTypes: event.target.checked ? [...profileDraft.preferences.jobTypes, type] : profileDraft.preferences.jobTypes.filter((item) => item !== type) } })} />{type}</label>)}</div></div></section>
-          <div className="profile-save-bar"><span>{user ? <><CheckCircle2 size={15} />Cloud sync enabled</> : <><LockKeyhole size={15} />Local workspace · sign in to sync</>}</span><button className="button button-primary" type="submit"><SaveIcon />Save profile</button></div>
+          <div className="profile-save-bar"><span><LockKeyhole size={15} />Local workspace · saved on this device</span><button className="button button-primary" type="submit"><SaveIcon />Save profile</button></div>
         </div>
-        <aside className="profile-side-column"><section className="panel privacy-card"><div className="safety-card-icon"><ShieldCheck size={22} /></div><h3>Your data stays yours</h3><p>Profiles, saved jobs, applications, and public saved searches use owner-only row-level security in Supabase when signed in.</p><div className="privacy-status"><span className="status-dot live" /><div><strong>Supabase {isSupabaseConfigured ? "configured" : "not configured"}</strong><span>{user ? `Owner ID ${user.id.slice(0, 8)}…` : "Local workspace"}</span></div></div><button type="button" className="button button-secondary button-full" onClick={user ? () => void handleSignOut() : openAuth}>{user ? <LogOut size={15} /> : <UserRound size={15} />}{user ? "Sign out" : "Sign in to sync"}</button></section><section className="panel backup-card"><div className="backup-icon"><Download size={21} /></div><h3>Backup & portability</h3><p>Download a dated JSON snapshot of your profile, shortlist, and applications.</p><button type="button" className="button button-secondary button-full" onClick={handleExportBackup}><Download size={15} />Download JSON backup</button><button type="button" className="text-button" onClick={() => setIntegration("drive")}>Google Drive options <ArrowRight size={14} /></button></section><section className="panel profile-tip"><Sparkles size={20} /><div><strong>A small tip</strong><p>Add 3–6 skills you can discuss in an interview. Specific beats long.</p></div></section></aside>
+        <aside className="profile-side-column"><section className="panel privacy-card"><div className="safety-card-icon"><ShieldCheck size={22} /></div><h3>Your data stays yours</h3><p>Profiles, saved jobs, applications, and public saved searches are stored only in this browser. Download a backup to keep a copy.</p><div className="privacy-status"><span className="status-dot live" /><div><strong>Local workspace</strong><span>Browser storage only</span></div></div><p className="fine-print">No Jobzz account or password is required.</p></section><section className="panel backup-card"><div className="backup-icon"><Download size={21} /></div><h3>Backup & portability</h3><p>Download a dated JSON snapshot of your profile, shortlist, and applications.</p><button type="button" className="button button-secondary button-full" onClick={handleExportBackup}><Download size={15} />Download JSON backup</button><button type="button" className="text-button" onClick={() => setIntegration("drive")}>Google Drive options <ArrowRight size={14} /></button></section><section className="panel profile-tip"><Sparkles size={20} /><div><strong>A small tip</strong><p>Add 3–6 skills you can discuss in an interview. Specific beats long.</p></div></section></aside>
       </form>
     </div>
   );
@@ -713,19 +492,18 @@ export default function JobzzApp() {
         <div className="sidebar-workspace"><span>WORKSPACE</span><strong>My job search</strong><ChevronDown size={14} /></div>
         <nav className="sidebar-nav">{navItems.map((item) => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => navigate(item.id)}>{item.icon}<span>{item.label}</span>{item.id === "applications" && applications.length > 0 && <b>{applications.length}</b>}{page === item.id && <i />}</button>)}</nav>
         <div className="sidebar-spacer" />
-        <div className="sidebar-privacy"><ShieldCheck size={18} /><div><strong>Private by design</strong><span>{isSupabaseConfigured ? "RLS-protected workspace" : "Local workspace · cloud setup required"}</span></div></div>
-        <div className="sidebar-user"><div className="avatar">{displayName.slice(0, 2).toUpperCase()}</div><div><strong>{displayName}</strong><span>{user ? user.email : "Local workspace"}</span></div><button onClick={user ? () => void handleSignOut() : openAuth} aria-label={user ? "Sign out" : "Sign in"}>{user ? <LogOut size={16} /> : <Settings2 size={16} />}</button></div>
+        <div className="sidebar-privacy"><ShieldCheck size={18} /><div><strong>Private by design</strong><span>Local workspace · no account required</span></div></div>
+        <div className="sidebar-user"><div className="avatar">{displayName.slice(0, 2).toUpperCase()}</div><div><strong>{displayName}</strong><span>Local workspace</span></div><button onClick={() => navigate("profile")} aria-label="Open profile settings"><Settings2 size={16} /></button></div>
       </aside>
       {mobileNav && <button className="nav-overlay" onClick={() => setMobileNav(false)} aria-label="Close navigation" />}
       <div className="main-area">
         <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={20} /></button><div className="breadcrumb"><span>Workspace</span><ChevronRight size={13} /><strong>{pageLabel}</strong></div></div><div className="topbar-search"><Search size={16} /><input value={filters.query} onChange={(event) => { updateFilter("query", event.target.value); if (page !== "jobs") navigate("jobs"); }} placeholder="Search your job search…" aria-label="Global job search" /><kbd>⌘ K</kbd></div><div className="topbar-actions"><span className="feed-health"><i className={liveFeeds.length ? "live" : ""} />{liveFeeds.length ? "Feeds live · review required" : "Feed review"}</span><button className="icon-button notification-button" onClick={() => navigate("connections")} aria-label="Saved searches"><Bell size={18} /><i /></button><button className="topbar-avatar" onClick={() => navigate("profile")} aria-label="Open profile">{displayName.slice(0, 2).toUpperCase()}</button></div></header>
-        <main className="content-area">{page === "overview" && renderOverview()}{page === "jobs" && (!authReady ? renderSessionLoading() : user ? renderJobs() : renderAuthRequired())}{page === "applications" && renderApplications()}{page === "walkin" && renderWalkIns()}{page === "sources" && renderSources()}{page === "connections" && renderConnections()}{page === "profile" && renderProfile()}</main>
+        <main className="content-area">{page === "overview" && renderOverview()}{page === "jobs" && renderJobs()}{page === "applications" && renderApplications()}{page === "walkin" && renderWalkIns()}{page === "sources" && renderSources()}{page === "connections" && renderConnections()}{page === "profile" && renderProfile()}</main>
         <footer className="app-footer"><span><span className="logo-mark footer-logo">J</span> jobzz</span><span>Find work with confidence. Verify before you apply.</span><button onClick={() => setSafetyOpen(true)}>Trust & safety</button></footer>
       </div>
 
       {selectedJob && <JobDetailModal job={selectedJob} match={calculateMatch(selectedJob, profile)} saved={savedIds.has(selectedJob.id)} onSave={(job) => void handleSaveJob(job)} onTrack={openTrack} onClose={() => setSelectedJob(null)} />}
       {trackJob && <TrackModal job={trackJob} existing={applications.find((item) => item.jobId === trackJob.id)} onSave={handlePersistApplication} onClose={() => setTrackJob(null)} />}
-      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} onSubmit={handleAuth} onOAuth={handleOAuth} onMagicLink={handleMagicLink} busy={authBusy} error={authError} message={authMessage} />}
       {saveSearchOpen && <SaveSearchModal initialRole={filters.category} initialLocation={filters.location} onSave={handleSaveSearch} onClose={() => setSaveSearchOpen(false)} />}
       {integration && <IntegrationModal kind={integration} onClose={() => setIntegration(null)} onExport={handleExportBackup} />}
       {safetyOpen && <SafetyModal onClose={() => setSafetyOpen(false)} />}

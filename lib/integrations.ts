@@ -1,6 +1,6 @@
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** IDs stored in the Supabase UUID columns must remain valid UUIDs. */
+/** Keep record IDs compatible with existing local JSON backups. */
 export function createRecordId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   const bytes = new Uint8Array(16);
@@ -23,7 +23,6 @@ export type CommunityLeadRecord = {
   role: string;
   status: "Needs review";
   createdAt: string;
-  userId?: string;
 };
 
 export type SavedSearchRecord = {
@@ -36,7 +35,6 @@ export type SavedSearchRecord = {
   lastCheckedAt: string | null;
   createdAt: string;
   updatedAt: string;
-  userId?: string;
 };
 
 export type ConnectionSource = {
@@ -64,7 +62,7 @@ export const connectionSources: ConnectionSource[] = [
     category: "Google workspace",
     access: "OAuth required",
     login: "Your Google account",
-    method: "Use a server-side Google OAuth flow with the gmail.readonly scope. Jobzz must store the resulting tokens securely and link them to your Supabase user; Jobzz does not read your inbox without authorization.",
+    method: "Use a server-side Google OAuth flow with the gmail.readonly scope. Use your own Google account and keep the resulting tokens securely on a server; Jobzz does not read your inbox without authorization.",
     permissions: ["gmail.readonly"],
     url: "https://console.cloud.google.com/",
     description: "Find job-related application emails only after you explicitly authorize read-only access.",

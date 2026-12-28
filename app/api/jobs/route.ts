@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import type { Job } from "@/lib/data";
 import { isIndiaLocation } from "@/lib/locations";
 
@@ -123,40 +122,7 @@ async function arbeitnowJobs(): Promise<Job[]> {
   });
 }
 
-function authenticationRequired() {
-  return NextResponse.json(
-    { error: "Sign in with Supabase before searching jobs." },
-    { status: 401, headers: { "Cache-Control": "private, no-store" } },
-  );
-}
-
-export async function GET(request: Request) {
-  const authorization = request.headers.get("authorization");
-  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
-  if (!token) return authenticationRequired();
-
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !supabaseKey) {
-    return NextResponse.json(
-      { error: "Supabase authentication is not configured." },
-      { status: 503, headers: { "Cache-Control": "private, no-store" } },
-    );
-  }
-
-  const authClient = createClient(supabaseUrl, supabaseKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-  try {
-    const { data, error } = await authClient.auth.getUser(token);
-    if (error || !data.user) return authenticationRequired();
-  } catch {
-    return NextResponse.json(
-      { error: "The authentication service is temporarily unavailable." },
-      { status: 503, headers: { "Cache-Control": "private, no-store" } },
-    );
-  }
-
+export async function GET() {
   const [remotive, arbeitnow] = await Promise.allSettled([remotiveJobs(), arbeitnowJobs()]);
   const feedStatus: FeedStatus[] = [
     {
@@ -182,6 +148,6 @@ export async function GET(request: Request) {
       generatedAt: new Date().toISOString(),
       note: "Public feed listings are not independently verified. Confirm the original employer listing and complete two independent Arena-agent checks before treating a role as confirmed.",
     },
-    { headers: { "Cache-Control": "private, no-store" } },
+    { headers: { "Cache-Control": "public, max-age=300" } },
   );
 }

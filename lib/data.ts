@@ -60,7 +60,6 @@ export type ApplicationRecord = {
   notes: string;
   sourceUrl: string;
   updatedAt: string;
-  isDemo?: boolean;
 };
 
 export const defaultProfile: Profile = {
